@@ -17,12 +17,26 @@ permissions:
 
 jobs:
   build:
+    needs: dwg-engine-android-probe
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Pro CAD with Flutter source
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Download Android DWG native library
+        uses: actions/download-artifact@v4
+        with:
+          name: LibreDWG-Android-arm64
+          path: /tmp/procad-dwg-native
+
+      - name: Install DWG native library into Android app
+        run: |
+          mkdir -p third_party/cad_viewer_flt/android/app/src/main/jniLibs/arm64-v8a
+          tar -xzf /tmp/procad-dwg-native/LibreDWG-Android-arm64.tar.gz -C /tmp/procad-dwg-native
+          test -f /tmp/procad-dwg-native/lib/arm64-v8a/libprocad_dwg.so
+          cp /tmp/procad-dwg-native/lib/arm64-v8a/libprocad_dwg.so third_party/cad_viewer_flt/android/app/src/main/jniLibs/arm64-v8a/
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -56,6 +70,1376 @@ jobs:
           # Keep the launcher Activity package aligned with the Android namespace.
           find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package com\.example\.cad_viewer$/package com.harmanibike.tatacad/' {} \;
           sed -i "s/CAD Viewer & Editor/Pro CAD/g" lib/main.dart
+      - name: Add offline DWG bridge to Android and Flutter
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/harmanibike/tatacad
+          cat > android/app/src/main/kotlin/com/harmanibike/tatacad/DwgBridge.kt <<'KOTLIN'
+          package com.harmanibike.tatacad
+
+          object DwgBridge {
+              init {
+                  System.loadLibrary("procad_dwg")
+              }
+
+              @JvmStatic
+              external fun nativeConvert(operation: Int, inputPath: String, outputPath: String): String
+          }
+          KOTLIN
+
+          cat > android/app/src/main/kotlin/com/harmanibike/tatacad/MainActivity.kt <<'KOTLIN'
+          package com.harmanibike.tatacad
+
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          import java.io.File
+          import java.util.concurrent.Executors
+
+          class MainActivity : FlutterActivity() {
+              private val dwgExecutor = Executors.newSingleThreadExecutor()
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(
+                      flutterEngine.dartExecutor.binaryMessenger,
+                      "com.harmanibike.tatacad/dwg"
+                  ).setMethodCallHandler { call, result ->
+                      if (call.method != "convert") {
+                          result.notImplemented()
+                          return@setMethodCallHandler
+                      }
+                      val operation = call.argument<Int>("operation")
+                      val inputPath = call.argument<String>("inputPath")
+                      val outputPath = call.argument<String>("outputPath")
+                      if (operation == null || inputPath == null || outputPath == null ||
+                          operation !in 0..1) {
+                          result.error("BAD_ARGUMENT", "Invalid DWG conversion arguments", null)
+                          return@setMethodCallHandler
+                      }
+                      val cacheRoot = cacheDir.canonicalPath + File.separator
+                      val input = File(inputPath).canonicalPath
+                      val output = File(outputPath).canonicalPath
+                      if (!input.startsWith(cacheRoot) || !output.startsWith(cacheRoot)) {
+                          result.error("UNSAFE_PATH", "DWG conversion is limited to app cache files", null)
+                          return@setMethodCallHandler
+                      }
+                      dwgExecutor.execute {
+                          try {
+                              val status = DwgBridge.nativeConvert(operation, input, output)
+                              runOnUiThread {
+                                  if (status == "OK") result.success(status)
+                                  else result.error("DWG_CONVERSION_FAILED", status, null)
+                              }
+                          } catch (error: Throwable) {
+                              runOnUiThread {
+                                  result.error("DWG_NATIVE_ERROR", error.message ?: "Native DWG error", null)
+                              }
+                          }
+                      }
+                  }
+              }
+
+              override fun onDestroy() {
+                  dwgExecutor.shutdown()
+                  super.onDestroy()
+              }
+          }
+          KOTLIN
+
+          mkdir -p lib/services
+          cat > lib/services/dwg_native_service.dart <<'DART'
+          import 'dart:io';
+          import 'dart:typed_data';
+
+          import 'package:flutter/services.dart';
+          import 'package:path/path.dart' as p;
+          import 'package:path_provider/path_provider.dart';
+
+          /// Offline conversion bridge. Editing remains in the existing DXF engine.
+          class DwgNativeService {
+            static const MethodChannel _channel =
+                MethodChannel('com.harmanibike.tatacad/dwg');
+
+            static Future<Uint8List> dwgToDxf(Uint8List bytes, String fileName) =>
+                _convert(bytes, operation: 0, extension: 'dxf');
+
+            static Future<Uint8List> dxfToDwg(Uint8List bytes, String fileName) =>
+                _convert(bytes, operation: 1, extension: 'dwg');
+
+            static Future<Uint8List> _convert(
+              Uint8List bytes, {
+              required int operation,
+              required String extension,
+            }) async {
+              final directory = await getTemporaryDirectory();
+              final token = DateTime.now().microsecondsSinceEpoch.toString();
+              final input = File(p.join(directory.path, 'procad_$token.input'));
+              final output = File(p.join(directory.path, 'procad_$token.$extension'));
+              try {
+                await input.writeAsBytes(bytes, flush: true);
+                final status = await _channel.invokeMethod<String>('convert', {
+                  'operation': operation,
+                  'inputPath': input.path,
+                  'outputPath': output.path,
+                });
+                if (status != 'OK' || !await output.exists()) {
+                  throw StateError('DWG conversion did not produce an output file');
+                }
+                return await output.readAsBytes();
+              } finally {
+                if (await input.exists()) await input.delete();
+                if (await output.exists()) await output.delete();
+              }
+            }
+          }
+          DART
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          home = Path('lib/screens/home_screen.dart')
+          source = home.read_text()
+          if "import '../services/dwg_native_service.dart';" not in source:
+              source = source.replace(
+                  "import '../parsers/dwg_parser.dart';",
+                  "import '../parsers/dwg_parser.dart';\nimport '../services/dwg_native_service.dart';",
+                  1,
+              )
+          start = source.find("    if (name.toLowerCase().endsWith('.dwg')) {")
+          if start >= 0:
+              marker = "    if (!context.mounted) {\n      return;\n    }\n    await vm.loadBytes"
+              end = source.find(marker, start)
+              if end < 0:
+                  raise SystemExit('Could not locate HomeScreen DWG branch end')
+              replacement = """    var drawingBytes = Uint8List.fromList(bytes);
+              var drawingName = name;
+              if (name.toLowerCase().endsWith('.dwg')) {
+                try {
+                  drawingBytes = await DwgNativeService.dwgToDxf(
+                    Uint8List.fromList(bytes),
+                    name,
+                  );
+                  drawingName = name.replaceFirst(RegExp(r'\\.dwg
+      - name: Set English as the app UI language
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # Translate user-facing Spanish labels while leaving CAD/DXF keywords
+          # and source comments untouched.
+          replacements = {
+              'CAD Viewer & Editor': 'Pro CAD',
+              'DXF · DWG — visualiza y edita planos': 'DXF · DWG — View and edit technical drawings',
+              'Abrir archivo': 'Open file',
+              'Archivo DWG': 'DWG file',
+              'Entendido': 'Got it',
+              'Ajustes': 'Settings',
+              'Tema': 'Theme',
+              'Unidades': 'Units',
+              'Rejilla': 'Grid',
+              'Ejes X/Y': 'X/Y axes',
+              'Joystick de paneo': 'Pan joystick',
+              'Control transparente para mover la vista (abajo a la izquierda)': 'Transparent control to pan the view (bottom left)',
+              'Cotas y texto': 'Dimensions & text',
+              'Tamaño del texto de cota': 'Dimension text size',
+              'Tamaño de las flechas': 'Arrow size',
+              'Fuente de la vista': 'Drawing font',
+              'Recientes': 'Recent files',
+              'Tus archivos recientes aparecerán aquí.': 'Your recent files will appear here.',
+              'Comando o coordenada…': 'Command or coordinate…',
+              'Historial': 'History',
+              'Línea': 'Line',
+              'Círculo': 'Circle',
+              'Arco': 'Arc',
+              'Elipse': 'Ellipse',
+              'Polilínea': 'Polyline',
+              'Texto': 'Text',
+              'Punto': 'Point',
+              'Distancia': 'Distance',
+              'Ángulo': 'Angle',
+              'Área': 'Area',
+              'Mover': 'Move',
+              'Rotar': 'Rotate',
+              'Escalar': 'Scale',
+              'Copiar': 'Copy',
+              'Duplicar': 'Duplicate',
+              'Borrar': 'Delete',
+              'Editar texto': 'Edit text',
+              'Cancelar': 'Cancel',
+              'Aceptar': 'OK',
+              'Toca una entidad para ver sus propiedades': 'Select an entity to view its properties',
+              'Capa': 'Layer',
+              'Tipo de línea': 'Linetype',
+              'Grosor': 'Lineweight',
+              'Ángulo inicio': 'Start angle',
+              'Ángulo fin': 'End angle',
+              'Vértices': 'Vertices',
+              'Cerrada': 'Closed',
+              'Contenido': 'Content',
+              'Altura': 'Height',
+              'Bloque': 'Block',
+              'Sombreado': 'Hatch',
+              'Dimensión': 'Dimension',
+              'Cara 3D': '3D face',
+              'Sólido': 'Solid',
+              'Sí': 'Yes',
+              'Hoy ': 'Today ',
+              'Guardar como': 'Save as',
+              'Guardar': 'Save',
+              'Abrir': 'Open',
+              'Nuevo': 'New',
+              'Deshacer': 'Undo',
+              'Rehacer': 'Redo',
+              'Acerca de': 'About',
+              'Privacidad': 'Privacy',
+              'Snap activo': 'Snap enabled',
+              'Joystick': 'Joystick',
+          }
+
+          for path in Path('lib').rglob('*.dart'):
+              source = path.read_text()
+              updated = source
+              for old, new in replacements.items():
+                  updated = updated.replace(old, new)
+              if updated != source:
+                  path.write_text(updated)
+          PY
+
+      - name: Harden startup preference restoration
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("lib/controllers/cad_view_model.dart")
+          source = path.read_text()
+          pattern = re.compile(
+              r"  Future<void> _restorePreferences\(\) async \{.*?\n  \}\n\n  Future<void> _persist\(\) async \{",
+              re.S,
+          )
+          replacement = """  Future<void> _restorePreferences() async {
+            // Preferences must never prevent the CAD editor from opening.
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              final themeIndex = prefs.getInt('theme');
+              if (themeIndex != null &&
+                  themeIndex >= 0 &&
+                  themeIndex < AppThemeMode.values.length) {
+                themeMode = AppThemeMode.values[themeIndex];
+              }
+              final unitsIndex = prefs.getInt('units');
+              if (unitsIndex != null &&
+                  unitsIndex >= 0 &&
+                  unitsIndex < UnitsType.values.length) {
+                units = UnitsType.values[unitsIndex];
+              }
+              final gridIndex = prefs.getInt('gridType');
+              if (gridIndex != null &&
+                  gridIndex >= 0 &&
+                  gridIndex < GridType.values.length) {
+                gridType = GridType.values[gridIndex];
+              }
+              showAxes = prefs.getBool('showAxes') ?? true;
+              showCrosshair = prefs.getBool('showCrosshair') ?? true;
+              showJoystick = prefs.getBool('showJoystick') ?? true;
+
+              final snap = _loadSnapSettings(prefs);
+              if (snap != null) {
+                snapEngine.settings = snap;
+              }
+
+              final recent = prefs.getStringList('recentFiles');
+              if (recent != null) {
+                final restored = <RecentFile>[];
+                for (final entry in recent) {
+                  try {
+                    restored.add(RecentFile.fromJson(_jsonDecode(entry)));
+                  } catch (error) {
+                    debugPrint('Pro CAD: ignoring invalid recent-file entry: $error');
+                  }
+                }
+                recentFiles = restored;
+              }
+
+              final ver = prefs.getInt('saveVersion');
+              if (ver != null) {
+                saveVersion = ver == 0
+                    ? DxfWriteVersion.r2000
+                    : DxfWriteVersion.r12;
+              }
+              dimTextScale = prefs.getDouble('dimTextScale') ?? 1.0;
+              dimArrowScale = prefs.getDouble('dimArrowScale') ?? 1.0;
+              dimFontFamily = prefs.getString('dimFontFamily') ?? '';
+            } catch (error, stackTrace) {
+              // Keep defaults and continue to Home if Android storage/plugin
+              // preferences are unavailable or contain incompatible values.
+              debugPrint('Pro CAD: preference restore skipped: $error');
+              debugPrintStack(stackTrace: stackTrace);
+            }
+            if (!hasListeners) return;
+            notifyListeners();
+          }
+
+          Future<void> _persist() async {"""
+          source, count = pattern.subn(lambda _: replacement, source, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate _restorePreferences() safely")
+          path.write_text(source)
+          PY
+
+      - name: Add rectangle drawing tool
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  return
+              if old not in s:
+                  raise SystemExit(f'Could not find patch point in {path}: {old[:80]!r}')
+              p.write_text(s.replace(old, new, 1))
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''  line,\n  circle,\n  arc,''',
+          '''  line,\n  rectangle,\n  circle,\n  arc,''')
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''      case ToolMode.line:\n        _draftLine(snapped);\n      case ToolMode.circle:''',
+          '''      case ToolMode.line:\n        _draftLine(snapped);\n      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.circle:''')
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''  void _draftCircle(CadPoint3 p) {''',
+          '''  /// Creates a closed rectangular polyline from two opposite corners.\n  void _draftRectangle(CadPoint3 p) {\n    if (draftPoints.isEmpty) {\n      draftPoints.add(p);\n      anchor = p;\n      notifyListeners();\n      return;\n    }\n    final a = draftPoints.first;\n    final minX = a.x < p.x ? a.x : p.x;\n    final maxX = a.x > p.x ? a.x : p.x;\n    final minY = a.y < p.y ? a.y : p.y;\n    final maxY = a.y > p.y ? a.y : p.y;\n    if ((maxX - minX).abs() < 1e-9 || (maxY - minY).abs() < 1e-9) {\n      return;\n    }\n    _commitCommand(\n      CommandCreate([\n        CadLwPolyline(\n          handle: nextHandle(),\n          layer: currentLayerName,\n          points: [\n            LwVertex(minX, minY),\n            LwVertex(maxX, minY),\n            LwVertex(maxX, maxY),\n            LwVertex(minX, maxY),\n          ],\n          closed: true,\n        ),\n      ]),\n    );\n    draftPoints.clear();\n    anchor = null;\n    setTool(ToolMode.select);\n  }\n\n  void _draftCircle(CadPoint3 p) {''')
+
+          replace_once('lib/widgets/toolbar_edit.dart',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.circle,''',
+          '''      (ToolMode.line, Icons.timeline, 'Línea'),\n      (ToolMode.rectangle, Icons.rectangle_outlined, 'Rectangle'),\n      (ToolMode.circle,''')
+          PY
+
+      - name: Add aligned dimension tool
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def patch(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  return
+              if old not in s:
+                  raise SystemExit(f'Patch anchor missing in {path}: {old[:100]!r}')
+              p.write_text(s.replace(old, new, 1))
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''  line,\n  rectangle,''',
+          '''  line,\n  rectangle,\n  dimension,''')
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.circle:''',
+          '''      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.dimension:\n        _draftDimension(snapped);\n      case ToolMode.circle:''')
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''  void _draftCircle(CadPoint3 p) {''',
+          '''  /// Creates an aligned DXF dimension: two measured points and one offset point.\n  void _draftDimension(CadPoint3 p) {\n    draftPoints.add(p);\n    anchor = p;\n    if (draftPoints.length < 3) {\n      notifyListeners();\n      return;\n    }\n    final a = draftPoints[0];\n    final b = draftPoints[1];\n    final offset = draftPoints[2];\n    if (distance(a.x, a.y, b.x, b.y) < 1e-9) {\n      draftPoints.clear();\n      anchor = null;\n      message = 'Dimension needs two different points';\n      setTool(ToolMode.select);\n      return;\n    }\n    _commitCommand(\n      CommandCreate([\n        CadDim(\n          handle: nextHandle(),\n          layer: currentLayerName,\n          dimType: DimType.aligned,\n          x1: a.x, y1: a.y,\n          x2: offset.x, y2: offset.y,\n          x3: b.x, y3: b.y,\n          measurement: distance(a.x, a.y, b.x, b.y),\n        ),\n      ]),\n    );\n    draftPoints.clear();\n    anchor = null;\n    setTool(ToolMode.select);\n  }\n\n  void _draftCircle(CadPoint3 p) {''')
+
+          patch('lib/widgets/toolbar_edit.dart',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle,''',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle,''') if False else None
+
+          p = Path('lib/widgets/toolbar_edit.dart')
+          s = p.read_text()
+          if "(ToolMode.dimension," not in s:
+              anchor = "      (ToolMode.line, Icons.timeline, 'Line'),"
+              if anchor not in s:
+                  anchor = "      (ToolMode.line, Icons.timeline, 'Línea'),"
+              if anchor not in s:
+                  raise SystemExit('Toolbar line tool anchor missing')
+              s = s.replace(anchor, anchor + "\n      (ToolMode.dimension, Icons.straighten, 'Dimension'),", 1)
+              p.write_text(s)
+          PY
+
+      - name: Add PDF export to drawing canvas
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          pubspec = Path('pubspec.yaml')
+          yaml = pubspec.read_text()
+          if '  pdf:' not in yaml:
+              anchor = '  screenshot: ^3.0.0'
+              if anchor not in yaml:
+                  raise SystemExit('Could not locate export dependencies in pubspec.yaml')
+              pubspec.write_text(yaml.replace(anchor, anchor + '\n  pdf: ^3.11.3', 1))
+
+          path = Path('lib/screens/viewer_screen.dart')
+          source = path.read_text()
+
+          def patch(old, new, label):
+              global source
+              if new in source:
+                  return
+              if old not in source:
+                  raise SystemExit('PDF export patch anchor missing: ' + label)
+              source = source.replace(old, new, 1)
+
+          patch("import 'dart:typed_data';",
+                "import 'dart:typed_data';\nimport 'dart:ui' as ui;",
+                'dart imports')
+          patch("import 'package:provider/provider.dart';",
+                "import 'package:provider/provider.dart';\nimport 'package:pdf/pdf.dart';\nimport 'package:pdf/widgets.dart' as pw;\nimport 'package:flutter/rendering.dart';",
+                'PDF imports')
+          patch("  Size _viewportSize = Size.zero;",
+                "  final GlobalKey _canvasKey = GlobalKey();\n  Size _viewportSize = Size.zero;",
+                'canvas key')
+
+          method_anchor = "  // -------------------------------------------------------------------------\n  // Gestos.\n  // -------------------------------------------------------------------------"
+          if '_exportPdf(CadViewModel vm' not in source:
+              method = """
+            Future<void> _exportPdf(CadViewModel vm, BuildContext context) async {
+              try {
+                final renderObject = _canvasKey.currentContext?.findRenderObject();
+                if (renderObject is! RenderRepaintBoundary) {
+                  throw StateError('Drawing canvas is not ready');
+                }
+                final captured = await renderObject.toImage(pixelRatio: 3);
+                try {
+                  final data = await captured.toByteData(format: ui.ImageByteFormat.png);
+                  if (data == null) {
+                    throw StateError('Could not render drawing image');
+                  }
+                  final pdf = pw.Document();
+                  final drawingImage = pw.MemoryImage(data.buffer.asUint8List());
+                  pdf.addPage(
+                    pw.Page(
+                      pageFormat: PdfPageFormat.a4.landscape,
+                      build: (pageContext) => pw.Center(
+                        child: pw.Image(drawingImage, fit: pw.BoxFit.contain),
+                      ),
+                    ),
+                  );
+                  final bytes = await pdf.save();
+                  final originalName = vm.document?.cadFile.fileName ?? 'drawing';
+                  final baseName = originalName.contains('.')
+                      ? originalName.substring(0, originalName.lastIndexOf('.'))
+                      : originalName;
+                  final saved = await FilePicker.platform.saveFile(
+                    dialogTitle: 'Export drawing as PDF',
+                    fileName: '$baseName.pdf',
+                    type: FileType.custom,
+                    allowedExtensions: const ['pdf'],
+                    bytes: bytes,
+                  );
+                  if (saved == null) return;
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('PDF exported: $saved')),
+                    );
+                  }
+                } finally {
+                  captured.dispose();
+                }
+              } catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('PDF export failed: $error')),
+                  );
+                }
+              }
+            }
+          """
+              if method_anchor not in source:
+                  raise SystemExit('Could not locate viewer gesture section')
+              source = source.replace(method_anchor, method + method_anchor, 1)
+
+          if 'key: _canvasKey' not in source:
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() != 'child: CustomPaint(':
+                      continue
+                  indent = line[:len(line) - len(line.lstrip())]
+                  expected = [
+                      'size: _viewportSize,',
+                      'painter: _buildPainter(vm, palette),',
+                      '),',
+                  ]
+                  following = [item.strip() for item in lines[index + 1:index + 4]]
+                  if following != expected:
+                      continue
+                  lines[index:index + 4] = [
+                      indent + 'child: RepaintBoundary(\n',
+                      indent + '  key: _canvasKey,\n',
+                      indent + '  child: CustomPaint(\n',
+                      indent + '    size: _viewportSize,\n',
+                      indent + '    painter: _buildPainter(vm, palette),\n',
+                      indent + '  ),\n',
+                      indent + '),\n',
+                  ]
+                  break
+              else:
+                  raise SystemExit('PDF export patch anchor missing: canvas repaint boundary')
+              source = ''.join(lines)
+
+
+
+          if 'tooltip: \'Export drawing as PDF\'' not in source:
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() == 'icon: const Icon(Icons.layers_outlined),':
+                      button = [
+                          '            IconButton(\n',
+                          '              icon: const Icon(Icons.picture_as_pdf_outlined),\n',
+                          "              tooltip: 'Export drawing as PDF',\n",
+                          '              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),\n',
+                          '            ),\n',
+                      ]
+                      lines[index - 1:index - 1] = button
+                      break
+              else:
+                  raise SystemExit('PDF export patch anchor missing: layers toolbar icon')
+              source = ''.join(lines)
+
+          path.write_text(source)
+          PY
+
+      - name: Add editable entity lineweight property
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('lib/widgets/property_panel.dart')
+          source = path.read_text()
+          if 'Lineweight (mm)' not in source:
+              anchor = "        _row('Color', e.color == null ? 'ByLayer' : 'ACI ${e.color}'),"
+              if anchor not in source:
+                  raise SystemExit('Could not locate entity color property row')
+              dropdown = """        const SizedBox(height: 12),
+                  DropdownButtonFormField<double>(
+                    value: e.lineWeight ?? 0.0,
+                    decoration: const InputDecoration(
+                      labelText: 'Lineweight (mm)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 0.0, child: Text('ByLayer')),
+                      DropdownMenuItem(value: 0.13, child: Text('0.13 mm')),
+                      DropdownMenuItem(value: 0.18, child: Text('0.18 mm')),
+                      DropdownMenuItem(value: 0.25, child: Text('0.25 mm')),
+                      DropdownMenuItem(value: 0.35, child: Text('0.35 mm')),
+                      DropdownMenuItem(value: 0.50, child: Text('0.50 mm')),
+                      DropdownMenuItem(value: 0.70, child: Text('0.70 mm')),
+                      DropdownMenuItem(value: 1.00, child: Text('1.00 mm')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      vm.modifyEntity(
+                        e.handle,
+                        e.copyWith(lineWeight: value == 0.0 ? null : value),
+                      );
+                    },
+                  ),"""
+              source = source.replace(anchor, anchor + chr(10) + dropdown, 1)
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() == 'if (e.lineWeight != null)' and index + 1 < len(lines):
+                      if "_row('Lineweight'," in lines[index + 1]:
+                          del lines[index:index + 2]
+                          break
+              source = ''.join(lines)
+              path.write_text(source)
+          PY
+
+      - name: Install dependencies
+        working-directory: third_party/cad_viewer_flt
+        run: flutter pub get
+
+      - name: Analyze Dart source
+        working-directory: third_party/cad_viewer_flt
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Update widget test for English UI
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('test/widget_test.dart')
+          if path.exists():
+              source = path.read_text()
+              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD'))
+          PY
+
+      - name: Run tests
+        working-directory: third_party/cad_viewer_flt
+        run: flutter test
+
+      - name: Build Android debug APK
+        working-directory: third_party/cad_viewer_flt
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pro-CAD-debug
+          path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+
+  dwg-engine-android-probe:
+    name: Build offline LibreDWG engine (Android arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pinned LibreDWG source
+        uses: actions/checkout@v4
+        with:
+          repository: LibreDWG/libredwg
+          ref: 75f2f1f12e96e0ddcfc2d8a5853db73c6fc59a23
+          path: libredwg
+          submodules: recursive
+
+      - name: Checkout Pro CAD native bridge source
+        uses: actions/checkout@v4
+        with:
+          repository: harmanibike/Tata-CAD
+          ref: flutter-evaluation
+          path: procad
+
+      - name: Install Android NDK and CMake
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Cross-compile LibreDWG static library for Android
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cmake -S libredwg -B build/libredwg-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF \
+            -DLIBREDWG_LIBONLY=ON \
+            -DLIBREDWG_DISABLE_PLUGINS=ON \
+            -DLIBREDWG_DISABLE_JSON=ON \
+            -DLIBREDWG_DISABLE_WRITE=OFF \
+            -DENABLE_LTO=OFF \
+            -DDISABLE_WERROR=ON \
+            -DCMAKE_C_FLAGS=-Wno-error \
+            -DCMAKE_CXX_FLAGS=-Wno-error
+          if ! cmake --build build/libredwg-arm64 --parallel 2 > build/libredwg-arm64-build.log 2>&1; then
+            tail -n 240 build/libredwg-arm64-build.log
+            exit 1
+          fi
+          tail -n 40 build/libredwg-arm64-build.log
+          find build/libredwg-arm64 -type f -name '*.a' -print
+
+      - name: Compile JNI bridge source for Android arm64
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          HOST_TAG=linux-x86_64
+          CLANG="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android24-clang"
+          test -x "$CLANG"
+          mkdir -p build/procad-jni
+          "$CLANG" -fPIC -Wall -Wextra -Werror \
+            -I"$NDK/toolchains/llvm/prebuilt/$HOST_TAG/sysroot/usr/include" \
+            -Ibuild/libredwg-arm64 -Ilibredwg/include -Ilibredwg/src \
+            -c procad/native/libredwg/android_dwg_bridge.c \
+            -o build/procad-jni/android_dwg_bridge.o
+          file build/procad-jni/android_dwg_bridge.o
+          cmake -S procad/native/libredwg -B build/procad-dwg-android \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DLIBREDWG_ROOT="$PWD/libredwg" \
+            -DLIBREDWG_BUILD="$PWD/build/libredwg-arm64"
+          cmake --build build/procad-dwg-android --parallel 2
+          test -f build/procad-dwg-android/libprocad_dwg.so
+          file build/procad-dwg-android/libprocad_dwg.so
+          mkdir -p build/libredwg-package/lib/arm64-v8a
+          cp build/procad-dwg-android/libprocad_dwg.so build/libredwg-package/lib/arm64-v8a/
+          mkdir -p build/libredwg-package
+          cp build/libredwg-arm64/libredwg.a build/libredwg-package/
+          cp -a libredwg/src build/libredwg-package/
+          cp -a libredwg/include build/libredwg-package/ 2>/dev/null || true
+          tar -czf build/LibreDWG-Android-arm64.tar.gz -C build/libredwg-package .
+          ls -lh build/LibreDWG-Android-arm64.tar.gz
+
+      - name: Upload LibreDWG Android native package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibreDWG-Android-arm64
+          path: build/LibreDWG-Android-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+, caseSensitive: false), '.dxf');
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('DWG open failed: $error')),
+                    );
+                  }
+                  return;
+                }
+              }
+
+          """
+              source = source[:start] + replacement + source[end:]
+          source = source.replace(
+              "await vm.loadBytes(Uint8List.fromList(bytes), name);",
+              "await vm.loadBytes(drawingBytes, drawingName);",
+              1,
+          )
+          home.write_text(source)
+
+          viewer = Path('lib/screens/viewer_screen.dart')
+          source = viewer.read_text()
+          if "import '../services/dwg_native_service.dart';" not in source:
+              source = source.replace(
+                  "import '../renderers/cad_painter.dart';",
+                  "import '../renderers/cad_painter.dart';\nimport '../services/dwg_native_service.dart';",
+                  1,
+              )
+          if 'Future<void> _saveDwg(' not in source:
+              marker = "  // -------------------------------------------------------------------------\n  // Gestos."
+              method = """
+            Future<void> _saveDwg(CadViewModel vm, BuildContext context) async {
+              final content = await vm.exportDxf();
+              if (content == null) {
+                if (context.mounted && vm.error != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(vm.error!)),
+                  );
+                }
+                return;
+              }
+              try {
+                final dwgBytes = await DwgNativeService.dxfToDwg(
+                  Uint8List.fromList(utf8.encode(content)),
+                  vm.document?.cadFile.fileName ?? 'drawing.dxf',
+                );
+                final base = vm.document?.cadFile.fileName ?? 'drawing';
+                final name = base.replaceFirst(RegExp(r'\\.(dxf|dwg)
+      - name: Set English as the app UI language
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # Translate user-facing Spanish labels while leaving CAD/DXF keywords
+          # and source comments untouched.
+          replacements = {
+              'CAD Viewer & Editor': 'Pro CAD',
+              'DXF · DWG — visualiza y edita planos': 'DXF · DWG — View and edit technical drawings',
+              'Abrir archivo': 'Open file',
+              'Archivo DWG': 'DWG file',
+              'Entendido': 'Got it',
+              'Ajustes': 'Settings',
+              'Tema': 'Theme',
+              'Unidades': 'Units',
+              'Rejilla': 'Grid',
+              'Ejes X/Y': 'X/Y axes',
+              'Joystick de paneo': 'Pan joystick',
+              'Control transparente para mover la vista (abajo a la izquierda)': 'Transparent control to pan the view (bottom left)',
+              'Cotas y texto': 'Dimensions & text',
+              'Tamaño del texto de cota': 'Dimension text size',
+              'Tamaño de las flechas': 'Arrow size',
+              'Fuente de la vista': 'Drawing font',
+              'Recientes': 'Recent files',
+              'Tus archivos recientes aparecerán aquí.': 'Your recent files will appear here.',
+              'Comando o coordenada…': 'Command or coordinate…',
+              'Historial': 'History',
+              'Línea': 'Line',
+              'Círculo': 'Circle',
+              'Arco': 'Arc',
+              'Elipse': 'Ellipse',
+              'Polilínea': 'Polyline',
+              'Texto': 'Text',
+              'Punto': 'Point',
+              'Distancia': 'Distance',
+              'Ángulo': 'Angle',
+              'Área': 'Area',
+              'Mover': 'Move',
+              'Rotar': 'Rotate',
+              'Escalar': 'Scale',
+              'Copiar': 'Copy',
+              'Duplicar': 'Duplicate',
+              'Borrar': 'Delete',
+              'Editar texto': 'Edit text',
+              'Cancelar': 'Cancel',
+              'Aceptar': 'OK',
+              'Toca una entidad para ver sus propiedades': 'Select an entity to view its properties',
+              'Capa': 'Layer',
+              'Tipo de línea': 'Linetype',
+              'Grosor': 'Lineweight',
+              'Ángulo inicio': 'Start angle',
+              'Ángulo fin': 'End angle',
+              'Vértices': 'Vertices',
+              'Cerrada': 'Closed',
+              'Contenido': 'Content',
+              'Altura': 'Height',
+              'Bloque': 'Block',
+              'Sombreado': 'Hatch',
+              'Dimensión': 'Dimension',
+              'Cara 3D': '3D face',
+              'Sólido': 'Solid',
+              'Sí': 'Yes',
+              'Hoy ': 'Today ',
+              'Guardar como': 'Save as',
+              'Guardar': 'Save',
+              'Abrir': 'Open',
+              'Nuevo': 'New',
+              'Deshacer': 'Undo',
+              'Rehacer': 'Redo',
+              'Acerca de': 'About',
+              'Privacidad': 'Privacy',
+              'Snap activo': 'Snap enabled',
+              'Joystick': 'Joystick',
+          }
+
+          for path in Path('lib').rglob('*.dart'):
+              source = path.read_text()
+              updated = source
+              for old, new in replacements.items():
+                  updated = updated.replace(old, new)
+              if updated != source:
+                  path.write_text(updated)
+          PY
+
+      - name: Harden startup preference restoration
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("lib/controllers/cad_view_model.dart")
+          source = path.read_text()
+          pattern = re.compile(
+              r"  Future<void> _restorePreferences\(\) async \{.*?\n  \}\n\n  Future<void> _persist\(\) async \{",
+              re.S,
+          )
+          replacement = """  Future<void> _restorePreferences() async {
+            // Preferences must never prevent the CAD editor from opening.
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              final themeIndex = prefs.getInt('theme');
+              if (themeIndex != null &&
+                  themeIndex >= 0 &&
+                  themeIndex < AppThemeMode.values.length) {
+                themeMode = AppThemeMode.values[themeIndex];
+              }
+              final unitsIndex = prefs.getInt('units');
+              if (unitsIndex != null &&
+                  unitsIndex >= 0 &&
+                  unitsIndex < UnitsType.values.length) {
+                units = UnitsType.values[unitsIndex];
+              }
+              final gridIndex = prefs.getInt('gridType');
+              if (gridIndex != null &&
+                  gridIndex >= 0 &&
+                  gridIndex < GridType.values.length) {
+                gridType = GridType.values[gridIndex];
+              }
+              showAxes = prefs.getBool('showAxes') ?? true;
+              showCrosshair = prefs.getBool('showCrosshair') ?? true;
+              showJoystick = prefs.getBool('showJoystick') ?? true;
+
+              final snap = _loadSnapSettings(prefs);
+              if (snap != null) {
+                snapEngine.settings = snap;
+              }
+
+              final recent = prefs.getStringList('recentFiles');
+              if (recent != null) {
+                final restored = <RecentFile>[];
+                for (final entry in recent) {
+                  try {
+                    restored.add(RecentFile.fromJson(_jsonDecode(entry)));
+                  } catch (error) {
+                    debugPrint('Pro CAD: ignoring invalid recent-file entry: $error');
+                  }
+                }
+                recentFiles = restored;
+              }
+
+              final ver = prefs.getInt('saveVersion');
+              if (ver != null) {
+                saveVersion = ver == 0
+                    ? DxfWriteVersion.r2000
+                    : DxfWriteVersion.r12;
+              }
+              dimTextScale = prefs.getDouble('dimTextScale') ?? 1.0;
+              dimArrowScale = prefs.getDouble('dimArrowScale') ?? 1.0;
+              dimFontFamily = prefs.getString('dimFontFamily') ?? '';
+            } catch (error, stackTrace) {
+              // Keep defaults and continue to Home if Android storage/plugin
+              // preferences are unavailable or contain incompatible values.
+              debugPrint('Pro CAD: preference restore skipped: $error');
+              debugPrintStack(stackTrace: stackTrace);
+            }
+            if (!hasListeners) return;
+            notifyListeners();
+          }
+
+          Future<void> _persist() async {"""
+          source, count = pattern.subn(lambda _: replacement, source, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate _restorePreferences() safely")
+          path.write_text(source)
+          PY
+
+      - name: Add rectangle drawing tool
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  return
+              if old not in s:
+                  raise SystemExit(f'Could not find patch point in {path}: {old[:80]!r}')
+              p.write_text(s.replace(old, new, 1))
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''  line,\n  circle,\n  arc,''',
+          '''  line,\n  rectangle,\n  circle,\n  arc,''')
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''      case ToolMode.line:\n        _draftLine(snapped);\n      case ToolMode.circle:''',
+          '''      case ToolMode.line:\n        _draftLine(snapped);\n      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.circle:''')
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''  void _draftCircle(CadPoint3 p) {''',
+          '''  /// Creates a closed rectangular polyline from two opposite corners.\n  void _draftRectangle(CadPoint3 p) {\n    if (draftPoints.isEmpty) {\n      draftPoints.add(p);\n      anchor = p;\n      notifyListeners();\n      return;\n    }\n    final a = draftPoints.first;\n    final minX = a.x < p.x ? a.x : p.x;\n    final maxX = a.x > p.x ? a.x : p.x;\n    final minY = a.y < p.y ? a.y : p.y;\n    final maxY = a.y > p.y ? a.y : p.y;\n    if ((maxX - minX).abs() < 1e-9 || (maxY - minY).abs() < 1e-9) {\n      return;\n    }\n    _commitCommand(\n      CommandCreate([\n        CadLwPolyline(\n          handle: nextHandle(),\n          layer: currentLayerName,\n          points: [\n            LwVertex(minX, minY),\n            LwVertex(maxX, minY),\n            LwVertex(maxX, maxY),\n            LwVertex(minX, maxY),\n          ],\n          closed: true,\n        ),\n      ]),\n    );\n    draftPoints.clear();\n    anchor = null;\n    setTool(ToolMode.select);\n  }\n\n  void _draftCircle(CadPoint3 p) {''')
+
+          replace_once('lib/widgets/toolbar_edit.dart',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.circle,''',
+          '''      (ToolMode.line, Icons.timeline, 'Línea'),\n      (ToolMode.rectangle, Icons.rectangle_outlined, 'Rectangle'),\n      (ToolMode.circle,''')
+          PY
+
+      - name: Add aligned dimension tool
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def patch(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  return
+              if old not in s:
+                  raise SystemExit(f'Patch anchor missing in {path}: {old[:100]!r}')
+              p.write_text(s.replace(old, new, 1))
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''  line,\n  rectangle,''',
+          '''  line,\n  rectangle,\n  dimension,''')
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.circle:''',
+          '''      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.dimension:\n        _draftDimension(snapped);\n      case ToolMode.circle:''')
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''  void _draftCircle(CadPoint3 p) {''',
+          '''  /// Creates an aligned DXF dimension: two measured points and one offset point.\n  void _draftDimension(CadPoint3 p) {\n    draftPoints.add(p);\n    anchor = p;\n    if (draftPoints.length < 3) {\n      notifyListeners();\n      return;\n    }\n    final a = draftPoints[0];\n    final b = draftPoints[1];\n    final offset = draftPoints[2];\n    if (distance(a.x, a.y, b.x, b.y) < 1e-9) {\n      draftPoints.clear();\n      anchor = null;\n      message = 'Dimension needs two different points';\n      setTool(ToolMode.select);\n      return;\n    }\n    _commitCommand(\n      CommandCreate([\n        CadDim(\n          handle: nextHandle(),\n          layer: currentLayerName,\n          dimType: DimType.aligned,\n          x1: a.x, y1: a.y,\n          x2: offset.x, y2: offset.y,\n          x3: b.x, y3: b.y,\n          measurement: distance(a.x, a.y, b.x, b.y),\n        ),\n      ]),\n    );\n    draftPoints.clear();\n    anchor = null;\n    setTool(ToolMode.select);\n  }\n\n  void _draftCircle(CadPoint3 p) {''')
+
+          patch('lib/widgets/toolbar_edit.dart',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle,''',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle,''') if False else None
+
+          p = Path('lib/widgets/toolbar_edit.dart')
+          s = p.read_text()
+          if "(ToolMode.dimension," not in s:
+              anchor = "      (ToolMode.line, Icons.timeline, 'Line'),"
+              if anchor not in s:
+                  anchor = "      (ToolMode.line, Icons.timeline, 'Línea'),"
+              if anchor not in s:
+                  raise SystemExit('Toolbar line tool anchor missing')
+              s = s.replace(anchor, anchor + "\n      (ToolMode.dimension, Icons.straighten, 'Dimension'),", 1)
+              p.write_text(s)
+          PY
+
+      - name: Add PDF export to drawing canvas
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          pubspec = Path('pubspec.yaml')
+          yaml = pubspec.read_text()
+          if '  pdf:' not in yaml:
+              anchor = '  screenshot: ^3.0.0'
+              if anchor not in yaml:
+                  raise SystemExit('Could not locate export dependencies in pubspec.yaml')
+              pubspec.write_text(yaml.replace(anchor, anchor + '\n  pdf: ^3.11.3', 1))
+
+          path = Path('lib/screens/viewer_screen.dart')
+          source = path.read_text()
+
+          def patch(old, new, label):
+              global source
+              if new in source:
+                  return
+              if old not in source:
+                  raise SystemExit('PDF export patch anchor missing: ' + label)
+              source = source.replace(old, new, 1)
+
+          patch("import 'dart:typed_data';",
+                "import 'dart:typed_data';\nimport 'dart:ui' as ui;",
+                'dart imports')
+          patch("import 'package:provider/provider.dart';",
+                "import 'package:provider/provider.dart';\nimport 'package:pdf/pdf.dart';\nimport 'package:pdf/widgets.dart' as pw;\nimport 'package:flutter/rendering.dart';",
+                'PDF imports')
+          patch("  Size _viewportSize = Size.zero;",
+                "  final GlobalKey _canvasKey = GlobalKey();\n  Size _viewportSize = Size.zero;",
+                'canvas key')
+
+          method_anchor = "  // -------------------------------------------------------------------------\n  // Gestos.\n  // -------------------------------------------------------------------------"
+          if '_exportPdf(CadViewModel vm' not in source:
+              method = """
+            Future<void> _exportPdf(CadViewModel vm, BuildContext context) async {
+              try {
+                final renderObject = _canvasKey.currentContext?.findRenderObject();
+                if (renderObject is! RenderRepaintBoundary) {
+                  throw StateError('Drawing canvas is not ready');
+                }
+                final captured = await renderObject.toImage(pixelRatio: 3);
+                try {
+                  final data = await captured.toByteData(format: ui.ImageByteFormat.png);
+                  if (data == null) {
+                    throw StateError('Could not render drawing image');
+                  }
+                  final pdf = pw.Document();
+                  final drawingImage = pw.MemoryImage(data.buffer.asUint8List());
+                  pdf.addPage(
+                    pw.Page(
+                      pageFormat: PdfPageFormat.a4.landscape,
+                      build: (pageContext) => pw.Center(
+                        child: pw.Image(drawingImage, fit: pw.BoxFit.contain),
+                      ),
+                    ),
+                  );
+                  final bytes = await pdf.save();
+                  final originalName = vm.document?.cadFile.fileName ?? 'drawing';
+                  final baseName = originalName.contains('.')
+                      ? originalName.substring(0, originalName.lastIndexOf('.'))
+                      : originalName;
+                  final saved = await FilePicker.platform.saveFile(
+                    dialogTitle: 'Export drawing as PDF',
+                    fileName: '$baseName.pdf',
+                    type: FileType.custom,
+                    allowedExtensions: const ['pdf'],
+                    bytes: bytes,
+                  );
+                  if (saved == null) return;
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('PDF exported: $saved')),
+                    );
+                  }
+                } finally {
+                  captured.dispose();
+                }
+              } catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('PDF export failed: $error')),
+                  );
+                }
+              }
+            }
+          """
+              if method_anchor not in source:
+                  raise SystemExit('Could not locate viewer gesture section')
+              source = source.replace(method_anchor, method + method_anchor, 1)
+
+          if 'key: _canvasKey' not in source:
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() != 'child: CustomPaint(':
+                      continue
+                  indent = line[:len(line) - len(line.lstrip())]
+                  expected = [
+                      'size: _viewportSize,',
+                      'painter: _buildPainter(vm, palette),',
+                      '),',
+                  ]
+                  following = [item.strip() for item in lines[index + 1:index + 4]]
+                  if following != expected:
+                      continue
+                  lines[index:index + 4] = [
+                      indent + 'child: RepaintBoundary(\n',
+                      indent + '  key: _canvasKey,\n',
+                      indent + '  child: CustomPaint(\n',
+                      indent + '    size: _viewportSize,\n',
+                      indent + '    painter: _buildPainter(vm, palette),\n',
+                      indent + '  ),\n',
+                      indent + '),\n',
+                  ]
+                  break
+              else:
+                  raise SystemExit('PDF export patch anchor missing: canvas repaint boundary')
+              source = ''.join(lines)
+
+
+
+          if 'tooltip: \'Export drawing as PDF\'' not in source:
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() == 'icon: const Icon(Icons.layers_outlined),':
+                      button = [
+                          '            IconButton(\n',
+                          '              icon: const Icon(Icons.picture_as_pdf_outlined),\n',
+                          "              tooltip: 'Export drawing as PDF',\n",
+                          '              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),\n',
+                          '            ),\n',
+                      ]
+                      lines[index - 1:index - 1] = button
+                      break
+              else:
+                  raise SystemExit('PDF export patch anchor missing: layers toolbar icon')
+              source = ''.join(lines)
+
+          path.write_text(source)
+          PY
+
+      - name: Add editable entity lineweight property
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('lib/widgets/property_panel.dart')
+          source = path.read_text()
+          if 'Lineweight (mm)' not in source:
+              anchor = "        _row('Color', e.color == null ? 'ByLayer' : 'ACI ${e.color}'),"
+              if anchor not in source:
+                  raise SystemExit('Could not locate entity color property row')
+              dropdown = """        const SizedBox(height: 12),
+                  DropdownButtonFormField<double>(
+                    value: e.lineWeight ?? 0.0,
+                    decoration: const InputDecoration(
+                      labelText: 'Lineweight (mm)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 0.0, child: Text('ByLayer')),
+                      DropdownMenuItem(value: 0.13, child: Text('0.13 mm')),
+                      DropdownMenuItem(value: 0.18, child: Text('0.18 mm')),
+                      DropdownMenuItem(value: 0.25, child: Text('0.25 mm')),
+                      DropdownMenuItem(value: 0.35, child: Text('0.35 mm')),
+                      DropdownMenuItem(value: 0.50, child: Text('0.50 mm')),
+                      DropdownMenuItem(value: 0.70, child: Text('0.70 mm')),
+                      DropdownMenuItem(value: 1.00, child: Text('1.00 mm')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      vm.modifyEntity(
+                        e.handle,
+                        e.copyWith(lineWeight: value == 0.0 ? null : value),
+                      );
+                    },
+                  ),"""
+              source = source.replace(anchor, anchor + chr(10) + dropdown, 1)
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() == 'if (e.lineWeight != null)' and index + 1 < len(lines):
+                      if "_row('Lineweight'," in lines[index + 1]:
+                          del lines[index:index + 2]
+                          break
+              source = ''.join(lines)
+              path.write_text(source)
+          PY
+
+      - name: Install dependencies
+        working-directory: third_party/cad_viewer_flt
+        run: flutter pub get
+
+      - name: Analyze Dart source
+        working-directory: third_party/cad_viewer_flt
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Update widget test for English UI
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('test/widget_test.dart')
+          if path.exists():
+              source = path.read_text()
+              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD'))
+          PY
+
+      - name: Run tests
+        working-directory: third_party/cad_viewer_flt
+        run: flutter test
+
+      - name: Build Android debug APK
+        working-directory: third_party/cad_viewer_flt
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pro-CAD-debug
+          path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+
+  dwg-engine-android-probe:
+    name: Build offline LibreDWG engine (Android arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pinned LibreDWG source
+        uses: actions/checkout@v4
+        with:
+          repository: LibreDWG/libredwg
+          ref: 75f2f1f12e96e0ddcfc2d8a5853db73c6fc59a23
+          path: libredwg
+          submodules: recursive
+
+      - name: Checkout Pro CAD native bridge source
+        uses: actions/checkout@v4
+        with:
+          repository: harmanibike/Tata-CAD
+          ref: flutter-evaluation
+          path: procad
+
+      - name: Install Android NDK and CMake
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Cross-compile LibreDWG static library for Android
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cmake -S libredwg -B build/libredwg-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF \
+            -DLIBREDWG_LIBONLY=ON \
+            -DLIBREDWG_DISABLE_PLUGINS=ON \
+            -DLIBREDWG_DISABLE_JSON=ON \
+            -DLIBREDWG_DISABLE_WRITE=OFF \
+            -DENABLE_LTO=OFF \
+            -DDISABLE_WERROR=ON \
+            -DCMAKE_C_FLAGS=-Wno-error \
+            -DCMAKE_CXX_FLAGS=-Wno-error
+          if ! cmake --build build/libredwg-arm64 --parallel 2 > build/libredwg-arm64-build.log 2>&1; then
+            tail -n 240 build/libredwg-arm64-build.log
+            exit 1
+          fi
+          tail -n 40 build/libredwg-arm64-build.log
+          find build/libredwg-arm64 -type f -name '*.a' -print
+
+      - name: Compile JNI bridge source for Android arm64
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          HOST_TAG=linux-x86_64
+          CLANG="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android24-clang"
+          test -x "$CLANG"
+          mkdir -p build/procad-jni
+          "$CLANG" -fPIC -Wall -Wextra -Werror \
+            -I"$NDK/toolchains/llvm/prebuilt/$HOST_TAG/sysroot/usr/include" \
+            -Ibuild/libredwg-arm64 -Ilibredwg/include -Ilibredwg/src \
+            -c procad/native/libredwg/android_dwg_bridge.c \
+            -o build/procad-jni/android_dwg_bridge.o
+          file build/procad-jni/android_dwg_bridge.o
+          cmake -S procad/native/libredwg -B build/procad-dwg-android \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DLIBREDWG_ROOT="$PWD/libredwg" \
+            -DLIBREDWG_BUILD="$PWD/build/libredwg-arm64"
+          cmake --build build/procad-dwg-android --parallel 2
+          test -f build/procad-dwg-android/libprocad_dwg.so
+          file build/procad-dwg-android/libprocad_dwg.so
+          mkdir -p build/libredwg-package/lib/arm64-v8a
+          cp build/procad-dwg-android/libprocad_dwg.so build/libredwg-package/lib/arm64-v8a/
+          mkdir -p build/libredwg-package
+          cp build/libredwg-arm64/libredwg.a build/libredwg-package/
+          cp -a libredwg/src build/libredwg-package/
+          cp -a libredwg/include build/libredwg-package/ 2>/dev/null || true
+          tar -czf build/LibreDWG-Android-arm64.tar.gz -C build/libredwg-package .
+          ls -lh build/LibreDWG-Android-arm64.tar.gz
+
+      - name: Upload LibreDWG Android native package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibreDWG-Android-arm64
+          path: build/LibreDWG-Android-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+, caseSensitive: false), '');
+                final saved = await FilePicker.platform.saveFile(
+                  dialogTitle: 'Save drawing as DWG',
+                  fileName: '$name.dwg',
+                  type: FileType.custom,
+                  allowedExtensions: const ['dwg'],
+                  bytes: dwgBytes,
+                );
+                if (saved == null) return;
+                await vm.recordSaved(saved);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('DWG saved: $saved')),
+                  );
+                }
+              } catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('DWG save failed: $error')),
+                  );
+                }
+              }
+            }
+
+          """
+              if marker not in source:
+                  raise SystemExit('Could not find ViewerScreen gesture section')
+              source = source.replace(marker, method + marker, 1)
+          button = """            IconButton(
+                    icon: const Icon(Icons.save_outlined),
+                    tooltip: 'Save as DWG',
+                    onPressed: () => _saveDwg(vm, context),
+                  ),
+          """
+          anchor = """            IconButton(
+              icon: const Icon(Icons.layers_outlined),"""
+          if "'Save as DWG'" not in source:
+              if anchor not in source:
+                  raise SystemExit('Could not find layer toolbar button')
+              source = source.replace(anchor, button + anchor, 1)
+          viewer.write_text(source)
+          PY
+
 
       - name: Set English as the app UI language
         working-directory: third_party/cad_viewer_flt
