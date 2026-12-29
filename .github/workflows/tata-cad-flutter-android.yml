@@ -565,5 +565,9 @@ jobs:
             -DLIBREDWG_DISABLE_WRITE=OFF \
             -DENABLE_LTO=OFF \
             -DDISABLE_WERROR=ON
-          cmake --build build/libredwg-arm64 --parallel 2
+          if ! cmake --build build/libredwg-arm64 --parallel 2 > build/libredwg-arm64-build.log 2>&1; then
+            tail -n 240 build/libredwg-arm64-build.log
+            exit 1
+          fi
+          tail -n 40 build/libredwg-arm64-build.log
           find build/libredwg-arm64 -type f -name '*.a' -print
