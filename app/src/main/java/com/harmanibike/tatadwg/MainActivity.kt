@@ -208,7 +208,7 @@ object DxfReader {
                         layers.add(layer)
                         val raw = if (type == "MTEXT") (g[3].orEmpty() + g[1].orEmpty()).joinToString("") else g[1]?.firstOrNull().orEmpty()
                         val value = raw.replace("\\P", "\n").replace("\\~", " ")
-                            .replace(Regex("\{[^{}]*}"), "")
+                            .replace(Regex("""\{[^{}]*}"""), "")
                         if (value.isNotBlank()) texts.add(CadText(num(10),num(20),value,num(40).coerceAtLeast(1.0),layer))
                     }
                     "LWPOLYLINE" -> {
