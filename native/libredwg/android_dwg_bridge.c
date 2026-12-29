@@ -53,16 +53,19 @@ Java_com_harmanibike_tatacad_DwgBridge_nativeConvert(
   Dwg_Data drawing;
   memset(&drawing, 0, sizeof(drawing));
 
-  int status;
+  int read_status;
+  int result_code;
   if (operation == 0) {
-    status = dwg_read_file(input, &drawing);
-    if (status == 0) {
-      status = dxf_write_file(output, &drawing, 0);
+    read_status = dwg_read_file(input, &drawing);
+    result_code = read_status == 0 ? PROCAD_OK : PROCAD_READ_FAILED;
+    if (read_status == 0 && dxf_write_file(output, &drawing, 0) != 0) {
+      result_code = PROCAD_WRITE_FAILED;
     }
   } else {
-    status = dxf_read_file(input, &drawing);
-    if (status == 0) {
-      status = dwg_write_file(output, &drawing);
+    read_status = dxf_read_file(input, &drawing);
+    result_code = read_status == 0 ? PROCAD_OK : PROCAD_READ_FAILED;
+    if (read_status == 0 && dwg_write_file(output, &drawing) != 0) {
+      result_code = PROCAD_WRITE_FAILED;
     }
   }
 
@@ -70,8 +73,5 @@ Java_com_harmanibike_tatacad_DwgBridge_nativeConvert(
   (*env)->ReleaseStringUTFChars(env, output_path, output);
   (*env)->ReleaseStringUTFChars(env, input_path, input);
 
-  return result_message(env, status == 0 ? PROCAD_OK :
-                        (status != 0 ? (operation == 0 ? PROCAD_READ_FAILED
-                                                       : PROCAD_READ_FAILED)
-                                     : PROCAD_WRITE_FAILED));
+  return result_message(env, result_code);
 }
