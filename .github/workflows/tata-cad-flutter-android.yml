@@ -428,11 +428,11 @@ jobs:
               for index, line in enumerate(lines):
                   if line.strip() == 'icon: const Icon(Icons.layers_outlined),':
                       button = [
-                          '            IconButton(\\n',
-                          '              icon: const Icon(Icons.picture_as_pdf_outlined),\\n',
-                          "              tooltip: 'Export drawing as PDF',\\n",
-                          '              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),\\n',
-                          '            ),\\n',
+                          '            IconButton(\n',
+                          '              icon: const Icon(Icons.picture_as_pdf_outlined),\n',
+                          "              tooltip: 'Export drawing as PDF',\n",
+                          '              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),\n',
+                          '            ),\n',
                       ]
                       lines[index - 1:index - 1] = button
                       break
