@@ -550,6 +550,7 @@ jobs:
 
       - name: Cross-compile LibreDWG static library for Android
         run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           NDK="$ANDROID_HOME/ndk/27.2.12479018"
           test -f "$NDK/build/cmake/android.toolchain.cmake"
           cmake -S libredwg -B build/libredwg-arm64 \
