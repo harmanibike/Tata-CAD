@@ -2,11 +2,11 @@
 
 Tanggal pemeriksaan: 2026-12-29
 
-## Status keputusan
+## Status lisensi
 
 Repositori kandidat: https://github.com/siliconvalleyar-oss/cad_viewer_flt
 
-**Belum boleh dimigrasikan atau disalin ke Tata CAD.** Pemeriksaan metadata GitHub menunjukkan `license: NOASSERTION`, dan file `LICENSE` pada root tidak ditemukan. README/dokumentasi yang menyebut lisensi MIT belum cukup untuk membuktikan pemberian lisensi. Minta konfirmasi tertulis dari pemilik atau tunggu lisensi yang jelas sebelum menyalin kode.
+Lisensi **MIT terverifikasi** pada file `LICENSE.md` di root repositori. Metadata GitHub menampilkan `NOASSERTION` karena nama file lisensi bukan nama standar `LICENSE`, tetapi isi `LICENSE.md` secara eksplisit memuat teks MIT. Jika source didistribusikan, pemberitahuan hak cipta dan izin MIT harus tetap disertakan. Source dipertahankan sebagai Git submodule agar asal-usul dan lisensinya tidak terputus.
 
 ## Hasil pemeriksaan teknis
 
@@ -17,13 +17,20 @@ Repositori kandidat: https://github.com/siliconvalleyar-oss/cad_viewer_flt
 - Parser DWG saat ini hanya mendeteksi magic/version dan menampilkan instruksi konversi ke DXF menggunakan ODA File Converter. Ini **bukan** dukungan membuka DWG langsung di aplikasi.
 - `pubspec.yaml` menetapkan Dart SDK `>=3.4.0 <4.0.0`.
 
+## Integrasi awal
+
+- Branch ini menambahkan source kandidat sebagai submodule di `third_party/cad_viewer_flt`.
+- Workflow GitHub Actions membangun APK debug dari submodule dan mengunggah APK sebagai artifact.
+- Source dan branch `main` Tata CAD yang lama tidak dihapus atau ditimpa.
+- Identitas Android dan UI masih perlu disesuaikan menjadi Tata CAD setelah build awal berhasil.
+
 ## Rencana aman
 
-1. Pertahankan branch `main` Tata CAD yang berisi aplikasi DXF Android saat ini.
-2. Gunakan branch ini untuk evaluasi, tanpa menyalin source pihak ketiga yang belum jelas lisensinya.
-3. Pilihan migrasi baru dibuka setelah lisensi kandidat terverifikasi atau izin tertulis didapat.
-4. Jika tidak ada izin, implementasikan fitur yang dibutuhkan secara independen di Tata CAD.
-5. Sebelum APK Flutter dipublikasikan, tambahkan workflow GitHub Actions, jalankan format/analyze/test, lalu build APK debug dan uji hasilnya.
+1. Uji workflow dan hasil APK dari branch ini.
+2. Sesuaikan nama aplikasi, applicationId, ikon, dan tampilan.
+3. Jalankan seluruh test dan perbaiki kegagalan yang ditemukan.
+4. Uji file DXF nyata dari AutoCAD/LibreCAD.
+5. DWG hanya dinyatakan didukung setelah parser/konverter yang sah diintegrasikan dan diuji.
 
 ## Target fitur Tata CAD
 
@@ -32,8 +39,6 @@ Repositori kandidat: https://github.com/siliconvalleyar-oss/cad_viewer_flt
 - Menggambar dan mengedit objek.
 - Undo/redo.
 - Simpan/ekspor DXF.
-- DWG hanya dinyatakan didukung setelah parser/konverter yang sah diintegrasikan dan diuji.
+- DWG melalui konversi lokal jika integrasinya tersedia dan sudah diuji.
 
-## Catatan
-
-Branch ini adalah branch evaluasi, bukan migrasi aplikasi yang sudah selesai. Branch `main` tidak diubah oleh evaluasi ini.
+Branch ini adalah branch pengembangan/evaluasi; branch `main` tetap menjadi versi lama sampai pengganti lolos pengujian.
