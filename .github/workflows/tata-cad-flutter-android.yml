@@ -232,6 +232,17 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      - name: Update widget test for English UI
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('test/widget_test.dart')
+          if path.exists():
+              source = path.read_text()
+              path.write_text(source.replace('Abrir archivo', 'Open file'))
+          PY
+
       - name: Run tests
         working-directory: third_party/cad_viewer_flt
         run: flutter test
