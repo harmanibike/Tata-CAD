@@ -94,6 +94,7 @@ Status vocabulary:
 - **Build #78:** failed while applying the follow-up touch-routing patch; do not treat it as a successful build.
 - **Build #79:** latest observed status was in progress in the native LibreDWG Android build stage.
 - **Build #80:** successful. LibreDWG arm64 compile/link, DWG integration, Mirror/Offset/Trim patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload all passed. APK artifact: `Pro-CAD-debug` (Actions run `52624021050`; artifact ID `18188881971`; expires 2027-01-28). CI success is not physical-device verification.
+- **Build #82:** successful. LibreDWG arm64 compile/link, native DWG integration, Mirror/Offset/Trim/Extend patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload all passed. APK artifact: `Pro-CAD-debug` (Actions run `52630126236`; artifact ID `18192335202`; 95,876,779 bytes; expires 2027-01-28). CI success is not physical-device verification.
 - **Build #74:** successful; confirms the earlier Offset workflow integration.
 - **Build #73:** failed during an earlier Offset integration attempt and was superseded by later successful runs.
 
