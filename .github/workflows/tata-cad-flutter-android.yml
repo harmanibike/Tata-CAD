@@ -295,7 +295,7 @@ jobs:
                   anchor = "      (ToolMode.line, Icons.timeline, 'Línea'),"
               if anchor not in s:
                   raise SystemExit('Toolbar line tool anchor missing')
-              s = s.replace(anchor, anchor + "\\n      (ToolMode.dimension, Icons.straighten, 'Dimension'),", 1)
+              s = s.replace(anchor, anchor + "\n      (ToolMode.dimension, Icons.straighten, 'Dimension'),", 1)
               p.write_text(s)
           PY
 
