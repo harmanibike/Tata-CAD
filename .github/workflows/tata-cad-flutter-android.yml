@@ -443,6 +443,53 @@ jobs:
           path.write_text(source)
           PY
 
+      - name: Add editable entity lineweight property
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('lib/widgets/property_panel.dart')
+          source = path.read_text()
+          if 'Lineweight (mm)' not in source:
+              anchor = "        _row('Color', e.color == null ? 'ByLayer' : 'ACI ${e.color}'),"
+              if anchor not in source:
+                  raise SystemExit('Could not locate entity color property row')
+              dropdown = """        const SizedBox(height: 12),
+                  DropdownButtonFormField<double>(
+                    value: e.lineWeight ?? 0.0,
+                    decoration: const InputDecoration(
+                      labelText: 'Lineweight (mm)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 0.0, child: Text('ByLayer')),
+                      DropdownMenuItem(value: 0.13, child: Text('0.13 mm')),
+                      DropdownMenuItem(value: 0.18, child: Text('0.18 mm')),
+                      DropdownMenuItem(value: 0.25, child: Text('0.25 mm')),
+                      DropdownMenuItem(value: 0.35, child: Text('0.35 mm')),
+                      DropdownMenuItem(value: 0.50, child: Text('0.50 mm')),
+                      DropdownMenuItem(value: 0.70, child: Text('0.70 mm')),
+                      DropdownMenuItem(value: 1.00, child: Text('1.00 mm')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      vm.modifyEntity(
+                        e.handle,
+                        e.copyWith(lineWeight: value == 0.0 ? null : value),
+                      );
+                    },
+                  ),"""
+              source = source.replace(anchor, anchor + '\\n' + dropdown, 1)
+              source = source.replace(
+                  "        if (e.lineWeight != null)\\n"
+                  "          _row('Lineweight', '${e.lineWeight!.toStringAsFixed(2)} mm'),\\n",
+                  "",
+                  1,
+              )
+              path.write_text(source)
+          PY
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
