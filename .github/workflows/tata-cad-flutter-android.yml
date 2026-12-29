@@ -574,3 +574,17 @@ jobs:
           fi
           tail -n 40 build/libredwg-arm64-build.log
           find build/libredwg-arm64 -type f -name '*.a' -print
+          mkdir -p build/libredwg-package
+          cp build/libredwg-arm64/libredwg.a build/libredwg-package/
+          cp -a libredwg/src build/libredwg-package/
+          cp -a libredwg/include build/libredwg-package/ 2>/dev/null || true
+          tar -czf build/LibreDWG-Android-arm64.tar.gz -C build/libredwg-package .
+          ls -lh build/LibreDWG-Android-arm64.tar.gz
+
+      - name: Upload LibreDWG Android native package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibreDWG-Android-arm64
+          path: build/LibreDWG-Android-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
