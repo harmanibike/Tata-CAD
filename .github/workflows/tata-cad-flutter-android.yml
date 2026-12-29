@@ -481,12 +481,13 @@ jobs:
                     },
                   ),"""
               source = source.replace(anchor, anchor + '\\n' + dropdown, 1)
-              source = source.replace(
-                  "        if (e.lineWeight != null)\\n"
-                  "          _row('Lineweight', '${e.lineWeight!.toStringAsFixed(2)} mm'),\\n",
-                  "",
-                  1,
-              )
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() == 'if (e.lineWeight != null)' and index + 1 < len(lines):
+                      if "_row('Lineweight'," in lines[index + 1]:
+                          del lines[index:index + 2]
+                          break
+              source = ''.join(lines)
               path.write_text(source)
           PY
 
