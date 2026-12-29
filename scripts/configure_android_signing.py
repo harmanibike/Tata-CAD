@@ -7,7 +7,6 @@ the debug workflow intact and reports that a signed release cannot be produced.
 from pathlib import Path
 import base64
 import os
-import sys
 
 app = Path("third_party/cad_viewer_flt/android/app")
 android = Path("third_party/cad_viewer_flt/android")
@@ -31,10 +30,10 @@ if enabled:
     app.mkdir(parents=True, exist_ok=True)
     (app / "procad-release.jks").write_bytes(data)
     props = (
-        "storeFile=app/procad-release.jks\\n"
-        f"storePassword={required['PROCAD_KEYSTORE_PASSWORD']}\\n"
-        f"keyAlias={required['PROCAD_KEY_ALIAS']}\\n"
-        f"keyPassword={required['PROCAD_KEY_PASSWORD']}\\n"
+        "storeFile=app/procad-release.jks\n"
+        f"storePassword={required['PROCAD_KEYSTORE_PASSWORD']}\n"
+        f"keyAlias={required['PROCAD_KEY_ALIAS']}\n"
+        f"keyPassword={required['PROCAD_KEY_PASSWORD']}\n"
     )
     (android / "key.properties").write_text(props)
     source = gradle.read_text()
@@ -79,4 +78,4 @@ else:
 output = os.environ.get("GITHUB_OUTPUT")
 if output:
     with open(output, "a", encoding="utf-8") as handle:
-        handle.write(f"enabled={'true' if enabled else 'false'}\\n")
+        handle.write(f"enabled={'true' if enabled else 'false'}\n")
