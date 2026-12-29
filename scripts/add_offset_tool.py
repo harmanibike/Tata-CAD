@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import import Path
 
 def patch(path, old, new, label):
     p = Path(path)
@@ -9,18 +9,100 @@ def patch(path, old, new, label):
         raise SystemExit(f"Could not safely locate {label} in {path}")
     p.write_text(s.replace(old, new, 1))
 
+patch("lib/utils/geometry.dart",
+      "/// true si el punto está dentro del rectángulo (window selection).",
+      r"""/// Offsets a straight-segment polyline to its left by amount.
+///
+/// Returns null for degenerate segments, invalid input, or miters exceeding
+/// ten times the offset distance. Bulge arcs are handled by the caller and
+/// must not be passed as straight segments.
+List<CadPoint3>? offsetPolylineVertices(
+  List<CadPoint3> points,
+  bool closed,
+  double amount,
+) {
+  if (points.length < 2 || amount.abs() < epsilon) return null;
+  if (closed && points.length < 3) return null;
+
+  final count = points.length;
+  final segmentCount = closed ? count : count - 1;
+  final normals = <CadPoint3>[];
+  final directions = <CadPoint3>[];
+  for (var i = 0; i < segmentCount; i++) {
+    final a = points[i];
+    final b = points[(i + 1) % count];
+    final dx = b.x - a.x;
+    final dy = b.y - a.y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    if (length < epsilon) return null;
+    directions.add(CadPoint3(dx / length, dy / length));
+    normals.add(CadPoint3(-dy / length, dx / length));
+  }
+
+  final result = <CadPoint3>[];
+  for (var i = 0; i < count; i++) {
+    final p = points[i];
+    if (!closed && i == 0) {
+      result.add(CadPoint3(p.x + normals.first.x * amount,
+          p.y + normals.first.y * amount, p.z));
+      continue;
+    }
+    if (!closed && i == count - 1) {
+      result.add(CadPoint3(p.x + normals.last.x * amount,
+          p.y + normals.last.y * amount, p.z));
+      continue;
+    }
+
+    final prev = (i - 1 + segmentCount) % segmentCount;
+    final next = i % segmentCount;
+    final n1 = normals[prev];
+    final n2 = normals[next];
+    final d1 = directions[prev];
+    final d2 = directions[next];
+    final ax = p.x + n1.x * amount;
+    final ay = p.y + n1.y * amount;
+    final bx = p.x + n2.x * amount;
+    final by = p.y + n2.y * amount;
+    final cross = d1.x * d2.y - d1.y * d2.x;
+
+    if (cross.abs() < epsilon) {
+      final dot = d1.x * d2.x + d1.y * d2.y;
+      if (dot < 0) return null;
+      final nx = n1.x + n2.x;
+      final ny = n1.y + n2.y;
+      final nl = math.sqrt(nx * nx + ny * ny);
+      if (nl < epsilon) return null;
+      result.add(CadPoint3(p.x + nx / nl * amount,
+          p.y + ny / nl * amount, p.z));
+      continue;
+    }
+
+    final t = ((bx - ax) * d2.y - (by - ay) * d2.x) / cross;
+    final x = ax + t * d1.x;
+    final y = ay + t * d1.y;
+    final miter = distance(p.x, p.y, x, y);
+    if (!miter.isFinite || miter > amount.abs() * 10 + epsilon) return null;
+    result.add(CadPoint3(x, y, p.z));
+  }
+  return result;
+}
+
+/// true si el punto está dentro del rectángulo (window selection).""",
+      "polyline offset geometry helper")
+
 patch("lib/controllers/cad_view_model.dart",
-      "  copy,\n  mirror,\n  measureDistance,",
-      "  copy,\n  mirror,\n  offset,\n  measureDistance,", "offset tool mode")
-patch("lib/controllers/cad_view_model.dart",
-      "      case ToolMode.copy:\n      case ToolMode.mirror:\n        previewDx = wx - base.x;\n        previewDy = wy - base.y;",
-      "      case ToolMode.copy:\n      case ToolMode.mirror:\n      case ToolMode.offset:\n        previewDx = wx - base.x;\n        previewDy = wy - base.y;", "offset drag preview")
-patch("lib/controllers/cad_view_model.dart",
-      "      case ToolMode.copy:\n        _commitCommand(CommandCopy(_entitiesOf(handles), previewDx, previewDy));",
-      """      case ToolMode.offset:
+      "      case ToolMode.copy:\n        previewDx = wx - base.x;",
+      "      case ToolMode.copy:\n      case ToolMode.offset:\n        previewDx = wx - base.x;",
+      "offset drag preview")
+
+old = """      case ToolMode.copy:
+        _commitCommand(CommandCopy(_entitiesOf(handles), previewDx, previewDy));
+        _clearTransform();
+        setTool(ToolMode.select);"""
+new = r"""      case ToolMode.offset:
+        CadEntity? offsetEntity;
         if (handles.length == 1) {
           final entity = _document?.getEntity(handles.first);
-          CadEntity? offsetEntity;
           if (entity case final CadLine line) {
             final dx = line.x2 - line.x1;
             final dy = line.y2 - line.y1;
@@ -53,29 +135,126 @@ patch("lib/controllers/cad_view_model.dart",
                 );
               }
             }
+          } else if (entity case final CadLwPolyline poly) {
+            if (poly.points.any((v) => v.bulge.abs() > 1e-9)) {
+              error = 'Offset does not yet support curved polyline segments.';
+            } else {
+              final vertices = poly.points.map((v) => CadPoint3(v.x, v.y)).toList();
+              if (vertices.length >= 2) {
+                final dx = vertices[1].x - vertices[0].x;
+                final dy = vertices[1].y - vertices[0].y;
+                final length = math.sqrt(dx * dx + dy * dy);
+                if (length > 1e-9) {
+                  final amount = previewDx * (-dy / length) + previewDy * (dx / length);
+                  final shifted = offsetPolylineVertices(vertices, poly.closed, amount);
+                  if (shifted != null) {
+                    offsetEntity = poly.copyWith(
+                      handle: nextHandle(),
+                      points: List.generate(
+                        shifted.length,
+                        (i) => LwVertex(shifted[i].x, shifted[i].y, bulge: 0),
+                      ),
+                    );
+                  }
+                }
+              }
+            }
+          } else if (entity case final CadPolyline poly) {
+            final vertices = poly.points;
+            if (vertices.length >= 2) {
+              final dx = vertices[1].x - vertices[0].x;
+              final dy = vertices[1].y - vertices[0].y;
+              final length = math.sqrt(dx * dx + dy * dy);
+              if (length > 1e-9) {
+                final amount = previewDx * (-dy / length) + previewDy * (dx / length);
+                final shifted = offsetPolylineVertices(vertices, poly.closed, amount);
+                if (shifted != null) {
+                  offsetEntity = poly.copyWith(handle: nextHandle(), points: shifted);
+                }
+              }
+            }
           }
           if (offsetEntity != null) {
             _commitCommand(CommandCreate([offsetEntity]));
-          } else {
-            error = 'Offset supports one line or circle. Drag from its edge.';
+          } else if (error == null) {
+            error = 'Offset needs one valid line, circle, or straight polyline. Drag from its edge.';
           }
         } else {
-          error = 'Select one line or circle to offset.';
+          error = 'Select exactly one entity to offset.';
         }
         _clearTransform();
         setTool(ToolMode.select);
       case ToolMode.copy:
-        _commitCommand(CommandCopy(_entitiesOf(handles), previewDx, previewDy));""",
-      "offset command commit")
+        _commitCommand(CommandCopy(_entitiesOf(handles), previewDx, previewDy));
+        _clearTransform();
+        setTool(ToolMode.select);"""
+patch("lib/controllers/cad_view_model.dart", old, new, "polyline offset command")
 
 patch("lib/widgets/toolbar_edit.dart",
-      "      (ToolMode.copy, Icons.copy, 'Copy'),\n      (ToolMode.mirror, Icons.flip, 'Mirror'),",
-      "      (ToolMode.copy, Icons.copy, 'Copy'),\n      (ToolMode.mirror, Icons.flip, 'Mirror'),\n      (ToolMode.offset, Icons.double_arrow, 'Offset (Line/Circle)'),",
-      "offset toolbar button")
+      "(ToolMode.offset, Icons.double_arrow, 'Offset (Line/Circle)')",
+      "(ToolMode.offset, Icons.double_arrow, 'Offset')",
+      "offset toolbar label")
 
-patch("lib/screens/viewer_screen.dart",
-      "        vm.toolMode == ToolMode.copy ||\n        vm.toolMode == ToolMode.mirror)",
-      "        vm.toolMode == ToolMode.copy ||\n        vm.toolMode == ToolMode.mirror ||\n        vm.toolMode == ToolMode.offset)",
-      "offset gesture routing")
+test_path = Path("test/utils/geometry_test.dart")
+test_source = test_path.read_text()
+if "group('offsetPolylineVertices'" not in test_source:
+    anchor = "  group('pointOnBulge', () {"
+    tests = r"""  group('offsetPolylineVertices', () {
+    test('offsets an open L shape with a miter join', () {
+      final result = offsetPolylineVertices(
+        const [CadPoint3(0, 0), CadPoint3(10, 0), CadPoint3(10, 10)],
+        false,
+        2,
+      );
+      expect(result, isNotNull);
+      expect(result![0].x, closeTo(0, 1e-6));
+      expect(result[0].y, closeTo(2, 1e-6));
+      expect(result[1].x, closeTo(8, 1e-6));
+      expect(result[1].y, closeTo(2, 1e-6));
+      expect(result[2].x, closeTo(8, 1e-6));
+      expect(result[2].y, closeTo(10, 1e-6));
+    });
 
-print("Added conservative Offset for a single selected line or circle.")
+    test('offsets a closed square and keeps vertex count', () {
+      final result = offsetPolylineVertices(
+        const [
+          CadPoint3(0, 0), CadPoint3(10, 0),
+          CadPoint3(10, 10), CadPoint3(0, 10),
+        ],
+        true,
+        1,
+      );
+      expect(result, isNotNull);
+      expect(result, hasLength(4));
+      expect(result![0].x, closeTo(1, 1e-6));
+      expect(result[0].y, closeTo(1, 1e-6));
+      expect(result[2].x, closeTo(9, 1e-6));
+      expect(result[2].y, closeTo(9, 1e-6));
+    });
+
+    test('rejects zero-length segments and zero offset', () {
+      expect(offsetPolylineVertices(
+        const [CadPoint3(0, 0), CadPoint3(0, 0)], false, 2,
+      ), isNull);
+      expect(offsetPolylineVertices(
+        const [CadPoint3(0, 0), CadPoint3(10, 0)], false, 0,
+      ), isNull);
+    });
+
+    test('rejects a sharp corner with an excessive miter', () {
+      expect(offsetPolylineVertices(
+        const [
+          CadPoint3(0, 0), CadPoint3(10, 0), CadPoint3(0.01, 0.1),
+        ],
+        false,
+        2,
+      ), isNull);
+    });
+  });
+
+"""
+    if anchor not in test_source:
+        raise SystemExit("Could not locate geometry test insertion point")
+    test_path.write_text(test_source.replace(anchor, tests + anchor, 1))
+
+print("Added straight-segment polyline Offset with miter joins and regression tests.")
