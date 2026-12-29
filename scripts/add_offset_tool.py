@@ -1,4 +1,4 @@
-from pathlib import import Path
+from pathlib import Path
 
 def patch(path, old, new, label):
     p = Path(path)
@@ -10,7 +10,7 @@ def patch(path, old, new, label):
     p.write_text(s.replace(old, new, 1))
 
 patch("lib/utils/geometry.dart",
-      "/// true si el punto está dentro del rectángulo (window selection).",
+      "/// Altura de texto de cota proporcional a la medida, con clamps.",
       r"""/// Offsets a straight-segment polyline to its left by amount.
 ///
 /// Returns null for degenerate segments, invalid input, or miters exceeding
@@ -87,12 +87,16 @@ List<CadPoint3>? offsetPolylineVertices(
   return result;
 }
 
-/// true si el punto está dentro del rectángulo (window selection).""",
+/// Altura de texto de cota proporcional a la medida, con clamps.""",
       "polyline offset geometry helper")
 
 patch("lib/controllers/cad_view_model.dart",
-      "      case ToolMode.copy:\n        previewDx = wx - base.x;",
-      "      case ToolMode.copy:\n      case ToolMode.offset:\n        previewDx = wx - base.x;",
+      "  copy,\n  mirror,\n  measureDistance,",
+      "  copy,\n  mirror,\n  offset,\n  measureDistance,",
+      "offset tool mode")
+patch("lib/controllers/cad_view_model.dart",
+      "      case ToolMode.copy:\n      case ToolMode.mirror:\n        previewDx = wx - base.x;",
+      "      case ToolMode.copy:\n      case ToolMode.mirror:\n      case ToolMode.offset:\n        previewDx = wx - base.x;",
       "offset drag preview")
 
 old = """      case ToolMode.copy:
@@ -191,9 +195,14 @@ new = r"""      case ToolMode.offset:
 patch("lib/controllers/cad_view_model.dart", old, new, "polyline offset command")
 
 patch("lib/widgets/toolbar_edit.dart",
-      "(ToolMode.offset, Icons.double_arrow, 'Offset (Line/Circle)')",
-      "(ToolMode.offset, Icons.double_arrow, 'Offset')",
-      "offset toolbar label")
+      "      (ToolMode.mirror, Icons.flip, 'Mirror'),",
+      "      (ToolMode.mirror, Icons.flip, 'Mirror'),\n      (ToolMode.offset, Icons.double_arrow, 'Offset'),",
+      "offset toolbar button")
+
+patch("lib/screens/viewer_screen.dart",
+      "        vm.toolMode == ToolMode.copy ||\n        vm.toolMode == ToolMode.mirror)",
+      "        vm.toolMode == ToolMode.copy ||\n        vm.toolMode == ToolMode.mirror ||\n        vm.toolMode == ToolMode.offset)",
+      "offset gesture routing")
 
 test_path = Path("test/utils/geometry_test.dart")
 test_source = test_path.read_text()
