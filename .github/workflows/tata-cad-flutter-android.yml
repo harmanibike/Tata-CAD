@@ -393,21 +393,28 @@ jobs:
                   raise SystemExit('Could not locate viewer gesture section')
               source = source.replace(method_anchor, method + method_anchor, 1)
 
-          canvas_anchor = """child: CustomPaint(
-                      size: _viewportSize,
-                      painter: _buildPainter(vm, palette),
-                    ),"""
-          canvas_replacement = """child: RepaintBoundary(
-                      key: _canvasKey,
-                      child: CustomPaint(
-                        size: _viewportSize,
-                        painter: _buildPainter(vm, palette),
-                      ),
-                    ),"""
+          import re
           if 'key: _canvasKey' not in source:
-              if canvas_anchor not in source:
+              pattern = re.compile(
+                  r"(?m)^([ ]*)child: CustomPaint\\(\\n"
+                  r"\\1  size: _viewportSize,\\n"
+                  r"\\1  painter: _buildPainter\\(vm, palette\\),\\n"
+                  r"\\1\\),"
+              )
+              def wrap_canvas(match):
+                  indent = match.group(1)
+                  return (
+                      indent + "child: RepaintBoundary(\\n" +
+                      indent + "  key: _canvasKey,\\n" +
+                      indent + "  child: CustomPaint(\\n" +
+                      indent + "    size: _viewportSize,\\n" +
+                      indent + "    painter: _buildPainter(vm, palette),\\n" +
+                      indent + "  ),\\n" +
+                      indent + "),"
+                  )
+              source, count = pattern.subn(wrap_canvas, source, count=1)
+              if count != 1:
                   raise SystemExit('PDF export patch anchor missing: canvas repaint boundary')
-              source = source.replace(canvas_anchor, canvas_replacement, 1)
 
 
 
