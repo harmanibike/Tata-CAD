@@ -34,6 +34,12 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Upgrade Gradle wrapper for current Flutter
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          sed -i 's/gradle-9\.1\.0-all\.zip/gradle-9.3.1-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
+          grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
