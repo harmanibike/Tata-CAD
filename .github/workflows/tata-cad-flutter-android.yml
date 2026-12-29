@@ -8,6 +8,7 @@ on:
       - '.github/workflows/tata-cad-flutter-android.yml'
       - 'docs/FLUTTER_ALTERNATIVE_REVIEW.md'
       - 'docs/DWG_NATIVE_ANDROID.md'
+      - 'native/**'
       - 'third_party/cad_viewer_flt'
   workflow_dispatch:
 
