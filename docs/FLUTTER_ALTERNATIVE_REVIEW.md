@@ -42,3 +42,10 @@ Lisensi **MIT terverifikasi** pada file `LICENSE.md` di root repositori. Metadat
 - DWG melalui konversi lokal jika integrasinya tersedia dan sudah diuji.
 
 Branch ini adalah branch pengembangan/evaluasi; branch `main` tetap menjadi versi lama sampai pengganti lolos pengujian.
+
+
+## Build compatibility update (29 Dec 2026)
+
+- Flutter stable 3.50.4 requires Android Gradle Plugin 9.1.1 or newer.
+- CI now upgrades the candidate submodule's AGP plugin from 9.0.1 to 9.1.1 in the build workspace; upstream submodule contents remain unchanged.
+- The Gradle wrapper is upgraded to 9.3.1 in the CI workspace.
