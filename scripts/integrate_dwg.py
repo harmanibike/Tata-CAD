@@ -16,6 +16,10 @@ object DwgBridge {
 }
 """)
 
+legacy_activity = ROOT / "android/app/src/main/kotlin/com/example/cad_viewer/MainActivity.kt"
+if legacy_activity.exists():
+    legacy_activity.unlink()
+
 activity = ROOT / "android/app/src/main/kotlin/com/harmanibike/tatacad/MainActivity.kt"
 activity.write_text("""package com.harmanibike.tatacad
 
