@@ -393,28 +393,33 @@ jobs:
                   raise SystemExit('Could not locate viewer gesture section')
               source = source.replace(method_anchor, method + method_anchor, 1)
 
-          import re
           if 'key: _canvasKey' not in source:
-              pattern = re.compile(
-                  r"(?m)^([ ]*)child: CustomPaint\\(\\n"
-                  r"\\1  size: _viewportSize,\\n"
-                  r"\\1  painter: _buildPainter\\(vm, palette\\),\\n"
-                  r"\\1\\),"
-              )
-              def wrap_canvas(match):
-                  indent = match.group(1)
-                  return (
-                      indent + "child: RepaintBoundary(\\n" +
-                      indent + "  key: _canvasKey,\\n" +
-                      indent + "  child: CustomPaint(\\n" +
-                      indent + "    size: _viewportSize,\\n" +
-                      indent + "    painter: _buildPainter(vm, palette),\\n" +
-                      indent + "  ),\\n" +
-                      indent + "),"
-                  )
-              source, count = pattern.subn(wrap_canvas, source, count=1)
-              if count != 1:
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() != 'child: CustomPaint(':
+                      continue
+                  indent = line[:len(line) - len(line.lstrip())]
+                  expected = [
+                      'size: _viewportSize,',
+                      'painter: _buildPainter(vm, palette),',
+                      '),',
+                  ]
+                  following = [item.strip() for item in lines[index + 1:index + 4]]
+                  if following != expected:
+                      continue
+                  lines[index:index + 4] = [
+                      indent + 'child: RepaintBoundary(\\n',
+                      indent + '  key: _canvasKey,\\n',
+                      indent + '  child: CustomPaint(\\n',
+                      indent + '    size: _viewportSize,\\n',
+                      indent + '    painter: _buildPainter(vm, palette),\\n',
+                      indent + '  ),\\n',
+                      indent + '),\\n',
+                  ]
+                  break
+              else:
                   raise SystemExit('PDF export patch anchor missing: canvas repaint boundary')
+              source = ''.join(lines)
 
 
 
