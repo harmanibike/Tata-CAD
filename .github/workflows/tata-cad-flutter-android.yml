@@ -394,9 +394,9 @@ jobs:
               source = source.replace(method_anchor, method + method_anchor, 1)
 
           patch("""                    child: CustomPaint(
-                        size: _viewportSize,
-                        painter: _buildPainter(vm, palette),
-                      ),""",
+                      size: _viewportSize,
+                      painter: _buildPainter(vm, palette),
+                    ),""",
                 """                    child: RepaintBoundary(
                       key: _canvasKey,
                       child: CustomPaint(
