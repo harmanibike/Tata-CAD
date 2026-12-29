@@ -53,7 +53,7 @@ Status vocabulary:
 | Move, copy, rotate, scale | Existing editor foundation | Regression-test after every transform-tool change. |
 | Mirror | Implemented; CI verified | Build #71 passed. Physical-device behavior still needs confirmation. |
 | Offset | CI verified for one selected Line or Circle | Build #75 passed the Android workflow, including APK build and artifact upload. Does not yet support polylines, arcs, or multiple entities; physical-device behavior remains unverified. |
-| Trim | Implemented; initial CI passed; touch-routing fix pending | Build #77 passed analysis, tests, APK build, and upload for the initial two-tap LINE-to-LINE version. Build #78 failed while applying the follow-up touch-routing patch. Commits `f3c28072` and `749bcf00` contain the correction attempts; Builds #79/#80 were still running in the native DWG stage at last check. Device behavior and geometry edge cases remain unverified. |
+| Trim | CI verified for two-tap LINE-to-LINE | Build #80 passed: Trim patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload. Gesture routing now avoids scale-drag handling while Trim is active. Supports only finite LINE-to-LINE intersections; device behavior and geometry edge cases remain unverified. |
 | Extend | Pending | Design after Trim geometry helpers are stable. |
 | Fillet / Chamfer | Pending | Must handle corner geometry and radius/distance validation. |
 | Array / duplicate patterns | Pending | Optional after core modify tools. |
@@ -93,7 +93,7 @@ Status vocabulary:
 - **Build #77:** successful; Trim initial implementation passed Dart analysis, automated tests, Android debug APK build, and artifact upload. This does not verify Trim behavior on a physical device.
 - **Build #78:** failed while applying the follow-up touch-routing patch; do not treat it as a successful build.
 - **Build #79:** latest observed status was in progress in the native LibreDWG Android build stage.
-- **Build #80:** latest observed status was in progress in the native LibreDWG Android build stage.
+- **Build #80:** successful. LibreDWG arm64 compile/link, DWG integration, Mirror/Offset/Trim patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload all passed. APK artifact: `Pro-CAD-debug` (Actions run `52624021050`; artifact ID `18188881971`; expires 2027-01-28). CI success is not physical-device verification.
 - **Build #74:** successful; confirms the earlier Offset workflow integration.
 - **Build #73:** failed during an earlier Offset integration attempt and was superseded by later successful runs.
 
@@ -139,15 +139,14 @@ For each file, check: open, visual geometry, selection, edit, undo, redo, save, 
 
 ## 6. Recommended development order
 
-1. Stabilize Offset: finish CI, fix failures, add geometry tests, and test on device.
-2. Implement Trim for line segments with explicit boundary/target selection.
-3. Add Extend using shared intersection and projection helpers.
-4. Improve polyline editing and Offset support for line-segment polylines, only after robust geometry tests.
-5. Add Fillet and Chamfer.
-6. Improve dimensions, text, snapping, and entity properties.
-7. Improve PDF export to vector output and add print setup.
-8. Run DWG/DXF compatibility and performance regression tests.
-9. Complete device validation, accessibility/usability checks, and license review before release.
+1. Validate the current Mirror, Offset, and Trim tools on a physical Android device; add focused geometry and Undo/Redo tests.
+2. Add Extend for LINE segments with explicit boundary/target selection and finite-intersection validation.
+3. Improve polyline editing and Offset support for line-segment polylines, only after robust geometry tests.
+4. Add Fillet and Chamfer.
+5. Improve dimensions, text, snapping, and entity properties.
+6. Improve PDF export to vector output and add print setup.
+7. Run DWG/DXF compatibility and performance regression tests.
+8. Complete device validation, accessibility/usability checks, and license review before release.
 
 ## 7. Definition of done
 
