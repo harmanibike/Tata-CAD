@@ -256,6 +256,49 @@ jobs:
           '''      (ToolMode.line, Icons.timeline, 'Línea'),\n      (ToolMode.rectangle, Icons.rectangle_outlined, 'Rectangle'),\n      (ToolMode.circle,''')
           PY
 
+      - name: Add aligned dimension tool
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def patch(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  return
+              if old not in s:
+                  raise SystemExit(f'Patch anchor missing in {path}: {old[:100]!r}')
+              p.write_text(s.replace(old, new, 1))
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''  line,\n  rectangle,''',
+          '''  line,\n  rectangle,\n  dimension,''')
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.circle:''',
+          '''      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.dimension:\n        _draftDimension(snapped);\n      case ToolMode.circle:''')
+
+          patch('lib/controllers/cad_view_model.dart',
+          '''  void _draftCircle(CadPoint3 p) {''',
+          '''  /// Creates an aligned DXF dimension: two measured points and one offset point.\n  void _draftDimension(CadPoint3 p) {\n    draftPoints.add(p);\n    anchor = p;\n    if (draftPoints.length < 3) {\n      notifyListeners();\n      return;\n    }\n    final a = draftPoints[0];\n    final b = draftPoints[1];\n    final offset = draftPoints[2];\n    if (distance(a.x, a.y, b.x, b.y) < 1e-9) {\n      draftPoints.clear();\n      anchor = null;\n      message = 'Dimension needs two different points';\n      setTool(ToolMode.select);\n      return;\n    }\n    _commitCommand(\n      CommandCreate([\n        CadDim(\n          handle: nextHandle(),\n          layer: currentLayerName,\n          dimType: DimType.aligned,\n          x1: a.x, y1: a.y,\n          x2: b.x, y2: b.y,\n          x3: offset.x, y3: offset.y,\n          measurement: distance(a.x, a.y, b.x, b.y),\n        ),\n      ]),\n    );\n    draftPoints.clear();\n    anchor = null;\n    setTool(ToolMode.select);\n  }\n\n  void _draftCircle(CadPoint3 p) {''')
+
+          patch('lib/widgets/toolbar_edit.dart',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle,''',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle,''') if False else None
+
+          p = Path('lib/widgets/toolbar_edit.dart')
+          s = p.read_text()
+          if "(ToolMode.dimension," not in s:
+              anchor = "      (ToolMode.line, Icons.timeline, 'Line'),"
+              if anchor not in s:
+                  anchor = "      (ToolMode.line, Icons.timeline, 'Línea'),"
+              if anchor not in s:
+                  raise SystemExit('Toolbar line tool anchor missing')
+              s = s.replace(anchor, anchor + "\\n      (ToolMode.dimension, Icons.straighten, 'Dimension'),", 1)
+              p.write_text(s)
+          PY
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
