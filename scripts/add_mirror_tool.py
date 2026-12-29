@@ -148,10 +148,21 @@ patch("lib/controllers/cad_view_model.dart",
       "      case ToolMode.mirror:\n        if (previewDx.abs() + previewDy.abs() > 1e-9) {\n          _commitCommand(CommandMirror(handles, base.x, base.y, wx, wy));\n        }\n        _clearTransform();\n        setTool(ToolMode.select);\n      case ToolMode.copy:\n        _commitCommand(CommandCopy(_entitiesOf(handles), previewDx, previewDy));",
       "mirror command commit")
 
-patch("lib/widgets/toolbar_edit.dart",
-      "      (ToolMode.copy, Icons.copy, 'Copiar'),",
-      "      (ToolMode.copy, Icons.copy, 'Copy'),\n      (ToolMode.mirror, Icons.flip, 'Mirror'),",
-      "mirror toolbar button")
+toolbar_path = Path("lib/widgets/toolbar_edit.dart")
+toolbar = toolbar_path.read_text()
+if "ToolMode.mirror, Icons.flip" not in toolbar:
+    copy_anchors = [
+        "      (ToolMode.copy, Icons.copy, 'Copy'),",
+        "      (ToolMode.copy, Icons.copy, 'Copiar'),",
+    ]
+    anchor = next((item for item in copy_anchors if item in toolbar), None)
+    if anchor is None:
+        raise SystemExit("Could not safely locate copy tool in transform toolbar")
+    toolbar_path.write_text(toolbar.replace(
+        anchor,
+        anchor + "\n      (ToolMode.mirror, Icons.flip, 'Mirror'),",
+        1,
+    ))
 
 patch("lib/screens/viewer_screen.dart",
       "        vm.toolMode == ToolMode.scale ||\n        vm.toolMode == ToolMode.copy)",
