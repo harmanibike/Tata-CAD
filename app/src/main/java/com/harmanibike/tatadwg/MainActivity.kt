@@ -84,7 +84,7 @@ class MainActivity : Activity() {
                     val text=BufferedReader(InputStreamReader(input)).readText()
                     val doc=DxfReader.parse(text)
                     canvasView.setDocument(doc)
-                    status.text="DXF • ${doc.lines.size} garis • ${doc.circles.size} lingkaran • ${doc.layers.size} layer"
+                    status.text="DXF • ${doc.lines.size} garis • ${doc.circles.size} lingkaran • ${doc.texts.size} teks • ${doc.layers.size} layer"
                 }
             } catch(e:Exception) { Toast.makeText(this,"Gagal membuka DXF: ${e.message}",Toast.LENGTH_LONG).show() }
         }
@@ -189,11 +189,11 @@ object DxfReader {
                 val g=pairs.subList(k+1,end).groupBy({it.first},{it.second})
                 fun num(code:Int)=g[code]?.firstOrNull()?.toDoubleOrNull() ?: 0.0
                 val layer=g[8]?.firstOrNull()?.ifBlank { "0" } ?: "0"
-                layers.add(layer)
                 when(type) {
-                    "LINE" -> lines.add(CadLine(num(10),num(20),num(11),num(21),layer))
-                    "CIRCLE" -> circles.add(CadCircle(num(10),num(20),num(40).coerceAtLeast(0.0),layer))
+                    "LINE" -> { layers.add(layer); lines.add(CadLine(num(10),num(20),num(11),num(21),layer)) }
+                    "CIRCLE" -> { layers.add(layer); circles.add(CadCircle(num(10),num(20),num(40).coerceAtLeast(0.0),layer)) }
                     "ARC" -> {
+                        layers.add(layer)
                         val cx=num(10); val cy=num(20); val radius=num(40).coerceAtLeast(0.0)
                         val start=Math.toRadians(num(50)); var endAngle=Math.toRadians(num(51))
                         if (endAngle <= start) endAngle += 2.0 * Math.PI
@@ -205,10 +205,14 @@ object DxfReader {
                         }
                     }
                     "TEXT", "MTEXT" -> {
-                        val value=(g[1]?.firstOrNull() ?: "").ifBlank { g[3]?.firstOrNull() ?: "" }
+                        layers.add(layer)
+                        val raw = if (type == "MTEXT") (g[3].orEmpty() + g[1].orEmpty()).joinToString("") else g[1]?.firstOrNull().orEmpty()
+                        val value = raw.replace("\\P", "\n").replace("\\~", " ")
+                            .replace(Regex("\{[^{}]*}"), "")
                         if (value.isNotBlank()) texts.add(CadText(num(10),num(20),value,num(40).coerceAtLeast(1.0),layer))
                     }
                     "LWPOLYLINE" -> {
+                        layers.add(layer)
                         val xs=g[10].orEmpty().mapNotNull{it.toDoubleOrNull()}
                         val ys=g[20].orEmpty().mapNotNull{it.toDoubleOrNull()}
                         for(j in 0 until min(xs.size,ys.size)-1) lines.add(CadLine(xs[j],ys[j],xs[j+1],ys[j+1],layer))
