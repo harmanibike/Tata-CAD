@@ -40,6 +40,12 @@ jobs:
           sed -i 's/gradle-9\.1\.0-all\.zip/gradle-9.3.1-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
           grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
 
+      - name: Upgrade Android Gradle Plugin for current Flutter
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          sed -i 's/id("com.android.application") version "9.0.1"/id("com.android.application") version "9.1.1"/' android/settings.gradle.kts
+          grep 'com.android.application' android/settings.gradle.kts
+
       - name: Apply Tata CAD app identity
         working-directory: third_party/cad_viewer_flt
         run: |
