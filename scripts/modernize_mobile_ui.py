@@ -89,3 +89,18 @@ source = source.replace(
 )
 toolbar.write_text(source)
 print("Modern mobile CAD toolbar: horizontal scroll, compact controls, blur removed.")
+
+
+# Keep the layer manager usable on narrow Android screens.
+layer_panel = Path("lib/screens/layer_panel.dart")
+source = layer_panel.read_text()
+old_width = "          width: 320,"
+new_width = """          width: MediaQuery.sizeOf(context).width < 420
+              ? MediaQuery.sizeOf(context).width * 0.92
+              : 320,"""
+if new_width not in source:
+    if old_width not in source:
+        raise SystemExit("Could not safely locate the layer panel width")
+    source = source.replace(old_width, new_width, 1)
+    layer_panel.write_text(source)
+print("Layer panel width adapts to narrow Android screens.")
