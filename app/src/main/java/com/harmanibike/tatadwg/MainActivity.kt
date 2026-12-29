@@ -22,7 +22,8 @@ import kotlin.math.*
 data class CadLine(val x1: Double,val y1: Double,val x2: Double,val y2: Double,val layer: String = "0")
 data class CadCircle(val x: Double,val y: Double,val r: Double,val layer: String = "0")
 data class CadArea(val layer: String, val area: Double)
-data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray,val layers: Set<String> = setOf("0"), val areas: List<CadArea> = emptyList())
+data class CadText(val x: Double, val y: Double, val value: String, val height: Double, val layer: String = "0")
+data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray,val layers: Set<String> = setOf("0"), val areas: List<CadArea> = emptyList(), val texts: List<CadText> = emptyList())
 
 class MainActivity : Activity() {
     private lateinit var canvasView: CadCanvas
@@ -131,7 +132,11 @@ class CadCanvas(context: android.content.Context): View(context) {
         fun py(v:Double)=height/2f-(v-(b[1]+b[3])/2).toFloat()*s+panY
         doc.lines.filter { it.layer in visibleLayers }.forEach { c.drawLine(px(it.x1),py(it.y1),px(it.x2),py(it.y2),linePaint) }
         doc.circles.filter { it.layer in visibleLayers }.forEach { c.drawCircle(px(it.x),py(it.y),(it.r*s).toFloat().coerceAtLeast(1f),linePaint) }
-        if(doc.lines.isEmpty() && doc.circles.isEmpty()) c.drawText("Buka file DXF",32f,56f,textPaint)
+        doc.texts.filter { it.layer in visibleLayers }.forEach {
+            textPaint.textSize = (it.height * s).toFloat().coerceIn(8f, 96f)
+            c.drawText(it.value, px(it.x), py(it.y), textPaint)
+        }
+        if(doc.lines.isEmpty() && doc.circles.isEmpty() && doc.texts.isEmpty()) c.drawText("Buka file DXF",32f,56f,textPaint)
         if(measureMode) c.drawText(if(measureFirst==null) "UKUR: pilih titik pertama" else "UKUR: pilih titik kedua",24f,34f,textPaint)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean {
@@ -169,7 +174,7 @@ object DxfReader {
         val pairs=ArrayList<Pair<Int,String>>()
         var i=0
         while(i+1<a.size) { val code=a[i].trim().toIntOrNull(); if(code!=null) pairs.add(code to a[i+1].trim()); i+=2 }
-        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>(); val layers=mutableSetOf<String>(); val areas=mutableListOf<CadArea>()
+        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>(); val layers=mutableSetOf<String>(); val areas=mutableListOf<CadArea>(); val texts=mutableListOf<CadText>()
         var k=0
         while(k<pairs.size) {
             if(pairs[k].first==0) {
@@ -182,6 +187,21 @@ object DxfReader {
                 when(type) {
                     "LINE" -> lines.add(CadLine(num(10),num(20),num(11),num(21),layer))
                     "CIRCLE" -> circles.add(CadCircle(num(10),num(20),num(40).coerceAtLeast(0.0),layer))
+                    "ARC" -> {
+                        val cx=num(10); val cy=num(20); val radius=num(40).coerceAtLeast(0.0)
+                        val start=Math.toRadians(num(50)); var endAngle=Math.toRadians(num(51))
+                        if (endAngle <= start) endAngle += 2.0 * Math.PI
+                        val segments=max(8,ceil((endAngle-start)/(Math.PI/24.0)).toInt())
+                        for (j in 0 until segments) {
+                            val a1=start+(endAngle-start)*j/segments
+                            val a2=start+(endAngle-start)*(j+1)/segments
+                            lines.add(CadLine(cx+radius*cos(a1),cy+radius*sin(a1),cx+radius*cos(a2),cy+radius*sin(a2),layer))
+                        }
+                    }
+                    "TEXT", "MTEXT" -> {
+                        val value=(g[1]?.firstOrNull() ?: "").ifBlank { g[3]?.firstOrNull() ?: "" }
+                        if (value.isNotBlank()) texts.add(CadText(num(10),num(20),value,num(40).coerceAtLeast(1.0),layer))
+                    }
                     "LWPOLYLINE" -> {
                         val xs=g[10].orEmpty().mapNotNull{it.toDoubleOrNull()}
                         val ys=g[20].orEmpty().mapNotNull{it.toDoubleOrNull()}
@@ -201,9 +221,10 @@ object DxfReader {
             } else k++
         }
         val coords=lines.flatMap{listOf(it.x1 to it.y1,it.x2 to it.y2)}+
-            circles.flatMap{listOf((it.x-it.r) to it.y,(it.x+it.r) to it.y,it.x to (it.y-it.r),it.x to (it.y+it.r))}
+            circles.flatMap{listOf((it.x-it.r) to it.y,(it.x+it.r) to it.y,it.x to (it.y-it.r),it.x to (it.y+it.r))}+
+            texts.map { it.x to it.y }
         val minX=coords.minOfOrNull{it.first} ?: 0.0; val maxX=coords.maxOfOrNull{it.first} ?: 100.0
         val minY=coords.minOfOrNull{it.second} ?: 0.0; val maxY=coords.maxOfOrNull{it.second} ?: 100.0
-        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY),layers.ifEmpty { setOf("0") },areas)
+        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY),layers.ifEmpty { setOf("0") },areas,texts)
     }
 }
