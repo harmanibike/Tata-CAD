@@ -76,6 +76,10 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/integrate_dwg.py
 
+      - name: Modernize lightweight responsive mobile CAD toolbar
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/modernize_mobile_ui.py
+
       - name: Fix narrow-screen CAD viewer toolbar overflow
         working-directory: third_party/cad_viewer_flt
         run: |
