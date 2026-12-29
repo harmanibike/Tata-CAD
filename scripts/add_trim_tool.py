@@ -148,8 +148,8 @@ if "(ToolMode.trim," not in source:
 
 patch(
     "lib/screens/viewer_screen.dart",
-    "    if (vm.isDrawingTool || vm.measureMode != MeasureMode.none) {\\n      vm.canvasTap(w.dx, w.dy);",
-    "    if (vm.toolMode == ToolMode.trim) return;\\n    if (vm.isDrawingTool || vm.measureMode != MeasureMode.none) {\\n      vm.canvasTap(w.dx, w.dy);",
+    "    if (details.pointerCount >= 2) {\\n      _lastScale = 1;\\n      return;\\n    }\\n    if (vm.isDrawingTool || vm.measureMode != MeasureMode.none) {",
+    "    if (details.pointerCount >= 2) {\\n      _lastScale = 1;\\n      return;\\n    }\\n    if (vm.toolMode == ToolMode.trim) return;\\n    if (vm.isDrawingTool || vm.measureMode != MeasureMode.none) {",
     "Trim tap-only gesture routing",
 )
 
