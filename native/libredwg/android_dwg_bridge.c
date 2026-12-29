@@ -57,8 +57,16 @@ Java_com_harmanibike_tatacad_DwgBridge_nativeConvert(
   int result_code;
   if (operation == 0) {
     read_status = dwg_read_file(input, &drawing);
-    result_code = read_status == 0 ? PROCAD_OK : PROCAD_READ_FAILED;
-    if (read_status == 0 && dxf_write_file(output, &drawing, 0) != 0) {
+    /*
+     * LibreDWG returns an error bitmask, not a boolean. Non-critical
+     * warnings can still leave a usable drawing. Treat only critical
+     * errors as a failed DWG read.
+     */
+    result_code = read_status >= DWG_ERR_CRITICAL
+                      ? PROCAD_READ_FAILED
+                      : PROCAD_OK;
+    if (result_code == PROCAD_OK &&
+        dxf_write_file(output, &drawing, 0) != 0) {
       result_code = PROCAD_WRITE_FAILED;
     }
   } else {
