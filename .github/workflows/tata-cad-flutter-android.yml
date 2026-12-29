@@ -311,8 +311,7 @@ jobs:
               anchor = '  screenshot: ^3.0.0'
               if anchor not in yaml:
                   raise SystemExit('Could not locate export dependencies in pubspec.yaml')
-              yaml = yaml.replace(anchor, anchor + '\n  pdf: ^3.11.3', 1)
-              pubspec.write_text(yaml)
+              pubspec.write_text(yaml.replace(anchor, anchor + '\n  pdf: ^3.11.3', 1))
 
           path = Path('lib/screens/viewer_screen.dart')
           source = path.read_text()
@@ -336,96 +335,68 @@ jobs:
                 'canvas key')
 
           method_anchor = "  // -------------------------------------------------------------------------\n  // Gestos.\n  // -------------------------------------------------------------------------"
-          method = """  Future<void> _exportPdf(CadViewModel vm, BuildContext context) async {
-    try {
-      final renderObject = _canvasKey.currentContext?.findRenderObject();
-      if (renderObject is! RenderRepaintBoundary) {
-        throw StateError('Drawing canvas is not ready');
-      }
-      final captured = await renderObject.toImage(pixelRatio: 3);
-      try {
-        final data = await captured.toByteData(format: ui.ImageByteFormat.png);
-        if (data == null) {
-          throw StateError('Could not render drawing image');
-        }
-        final pdf = pw.Document();
-        final drawingImage = pw.MemoryImage(data.buffer.asUint8List());
-        pdf.addPage(
-          pw.Page(
-            pageFormat: PdfPageFormat.a4.landscape,
-            build: (pageContext) => pw.Center(
-              child: pw.Image(drawingImage, fit: pw.BoxFit.contain),
-            ),
-          ),
-        );
-        final bytes = await pdf.save();
-        final originalName = vm.document?.cadFile.fileName ?? 'drawing';
-        final baseName = originalName.contains('.') ? originalName.substring(0, originalName.lastIndexOf('.')) : originalName;
-        run: flutter pub get
-
-      - name: Analyze Dart source
-        working-directory: third_party/cad_viewer_flt
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Update widget test for English UI
-        working-directory: third_party/cad_viewer_flt
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('test/widget_test.dart')
-          if path.exists():
-              source = path.read_text()
-              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD'))
-          PY
-
-      - name: Run tests
-        working-directory: third_party/cad_viewer_flt
-        run: flutter test
-
-      - name: Build Android debug APK
-        working-directory: third_party/cad_viewer_flt
-        run: flutter build apk --debug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Pro-CAD-debug
-          path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-), '');
-        final saved = await FilePicker.platform.saveFile(
-          dialogTitle: 'Export drawing as PDF',
-          fileName: '$baseName.pdf',
-          type: FileType.custom,
-          allowedExtensions: const ['pdf'],
-          bytes: bytes,
-        );
-        if (saved == null) return;
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('PDF exported: $saved')),
-          );
-        }
-      } finally {
-        captured.dispose();
-      }
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF export failed: $error')),
-        );
-      }
-    }
-  }
-
-"""
-          patch(method_anchor, method + method_anchor, 'PDF export method')
+          if '_exportPdf(CadViewModel vm' not in source:
+              method = """
+            Future<void> _exportPdf(CadViewModel vm, BuildContext context) async {
+              try {
+                final renderObject = _canvasKey.currentContext?.findRenderObject();
+                if (renderObject is! RenderRepaintBoundary) {
+                  throw StateError('Drawing canvas is not ready');
+                }
+                final captured = await renderObject.toImage(pixelRatio: 3);
+                try {
+                  final data = await captured.toByteData(format: ui.ImageByteFormat.png);
+                  if (data == null) {
+                    throw StateError('Could not render drawing image');
+                  }
+                  final pdf = pw.Document();
+                  final drawingImage = pw.MemoryImage(data.buffer.asUint8List());
+                  pdf.addPage(
+                    pw.Page(
+                      pageFormat: PdfPageFormat.a4.landscape,
+                      build: (pageContext) => pw.Center(
+                        child: pw.Image(drawingImage, fit: pw.BoxFit.contain),
+                      ),
+                    ),
+                  );
+                  final bytes = await pdf.save();
+                  final originalName = vm.document?.cadFile.fileName ?? 'drawing';
+                  final baseName = originalName.contains('.')
+                      ? originalName.substring(0, originalName.lastIndexOf('.'))
+                      : originalName;
+                  final saved = await FilePicker.platform.saveFile(
+                    dialogTitle: 'Export drawing as PDF',
+                    fileName: '$baseName.pdf',
+                    type: FileType.custom,
+                    allowedExtensions: const ['pdf'],
+                    bytes: bytes,
+                  );
+                  if (saved == null) return;
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('PDF exported: $saved')),
+                    );
+                  }
+                } finally {
+                  captured.dispose();
+                }
+              } catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('PDF export failed: $error')),
+                  );
+                }
+              }
+            }
+          """
+              if method_anchor not in source:
+                  raise SystemExit('Could not locate viewer gesture section')
+              source = source.replace(method_anchor, method + method_anchor, 1)
 
           patch("""                    child: CustomPaint(
-                      size: _viewportSize,
-                      painter: _buildPainter(vm, palette),
-                    ),""",
+                        size: _viewportSize,
+                        painter: _buildPainter(vm, palette),
+                      ),""",
                 """                    child: RepaintBoundary(
                       key: _canvasKey,
                       child: CustomPaint(
