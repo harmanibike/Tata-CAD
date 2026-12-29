@@ -1,4 +1,4 @@
-name: Tata CAD Flutter Android
+name: Pro CAD Flutter Android
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Tata CAD with Flutter source
+      - name: Checkout Pro CAD with Flutter source
         uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -46,14 +46,14 @@ jobs:
           sed -i 's/id("com.android.application") version "9.0.1"/id("com.android.application") version "9.1.1"/' android/settings.gradle.kts
           grep 'com.android.application' android/settings.gradle.kts
 
-      - name: Apply Tata CAD app identity
+      - name: Apply Pro CAD app identity
         working-directory: third_party/cad_viewer_flt
         run: |
-          sed -i 's/android:label="cad_viewer"/android:label="Tata CAD"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="cad_viewer"/android:label="Pro CAD"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/com\.example\.cad_viewer/com.harmanibike.tatacad/g' android/app/build.gradle.kts
           # Keep the launcher Activity package aligned with the Android namespace.
           find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package com\.example\.cad_viewer$/package com.harmanibike.tatacad/' {} \;
-          sed -i "s/CAD Viewer & Editor/Tata CAD/g" lib/main.dart
+          sed -i "s/CAD Viewer & Editor/Pro CAD/g" lib/main.dart
 
       - name: Set English as the app UI language
         working-directory: third_party/cad_viewer_flt
@@ -64,7 +64,7 @@ jobs:
           # Translate user-facing Spanish labels while leaving CAD/DXF keywords
           # and source comments untouched.
           replacements = {
-              'CAD Viewer & Editor': 'Tata CAD',
+              'CAD Viewer & Editor': 'Pro CAD',
               'DXF · DWG — visualiza y edita planos': 'DXF · DWG — View and edit technical drawings',
               'Abrir archivo': 'Open file',
               'Archivo DWG': 'DWG file',
@@ -192,7 +192,7 @@ jobs:
                   try {
                     restored.add(RecentFile.fromJson(_jsonDecode(entry)));
                   } catch (error) {
-                    debugPrint('Tata CAD: ignoring invalid recent-file entry: $error');
+                    debugPrint('Pro CAD: ignoring invalid recent-file entry: $error');
                   }
                 }
                 recentFiles = restored;
@@ -210,7 +210,7 @@ jobs:
             } catch (error, stackTrace) {
               // Keep defaults and continue to Home if Android storage/plugin
               // preferences are unavailable or contain incompatible values.
-              debugPrint('Tata CAD: preference restore skipped: $error');
+              debugPrint('Pro CAD: preference restore skipped: $error');
               debugPrintStack(stackTrace: stackTrace);
             }
             if (!hasListeners) return;
@@ -240,7 +240,7 @@ jobs:
           path = Path('test/widget_test.dart')
           if path.exists():
               source = path.read_text()
-              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Tata CAD'))
+              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD'))
           PY
 
       - name: Run tests
@@ -254,7 +254,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Tata-CAD-debug
+          name: Pro-CAD-debug
           path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 30
