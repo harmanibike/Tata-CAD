@@ -5,6 +5,8 @@
 **Development branch:** `flutter-evaluation`  
 **Protected branch:** `main` — do not modify as part of this work.
 
+> **Project record:** The authoritative feature checklist, implementation status, development rules, build notes, regression tests, and definition of done are maintained in [FEATURE_STATUS_AND_DEVELOPMENT_RULES.md](FEATURE_STATUS_AND_DEVELOPMENT_RULES.md). Update that document whenever project status changes.
+
 ## Product vision
 
 Pro CAD is a lightweight, modern 2D CAD application for Android. Its visual direction should take inspiration from the clean, minimal, contemporary interface of AI CAD Editor, but **Pro CAD must not include AI features**. The reference is visual and interaction design only; it is not a request to add AI functionality.
