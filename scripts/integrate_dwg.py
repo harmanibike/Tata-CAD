@@ -149,7 +149,7 @@ if start >= 0:
           Uint8List.fromList(bytes),
         );
         drawingName = name.replaceFirst(
-          RegExp(r'\.dwg
+          RegExp(r'\.dwg$', caseSensitive: false),
           '.dxf',
         );
       } catch (error) {
@@ -197,7 +197,7 @@ if "Future<void> _saveDwg(" not in source:
       );
       final base = vm.document?.cadFile.fileName ?? 'drawing';
       final name = base.replaceFirst(
-        RegExp(r'\.(dxf|dwg)
+        RegExp(r'\.(dxf|dwg)$', caseSensitive: false),
         '',
       );
       final saved = await FilePicker.platform.saveFile(
