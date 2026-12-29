@@ -11,6 +11,7 @@ import android.net.Uri
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -97,6 +98,10 @@ class CadCanvas(context: android.content.Context): View(context) {
     private var panY=0f
     private var lastX=0f
     private var lastY=0f
+    private var downX=0f
+    private var downY=0f
+    private var touchMoved=false
+    private val touchSlop=ViewConfiguration.get(context).scaledTouchSlop
     private val visibleLayers = mutableSetOf<String>()
     var measureMode = false
         private set
@@ -142,9 +147,10 @@ class CadCanvas(context: android.content.Context): View(context) {
     override fun onTouchEvent(e:MotionEvent):Boolean {
         scaleDetector.onTouchEvent(e)
         when(e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { lastX=e.x; lastY=e.y }
-            MotionEvent.ACTION_POINTER_DOWN -> { lastX=e.x; lastY=e.y }
+            MotionEvent.ACTION_DOWN -> { lastX=e.x; lastY=e.y; downX=e.x; downY=e.y; touchMoved=false }
+            MotionEvent.ACTION_POINTER_DOWN -> { touchMoved=true; lastX=e.x; lastY=e.y }
             MotionEvent.ACTION_MOVE -> {
+                if (hypot((e.x-downX).toDouble(), (e.y-downY).toDouble()) > touchSlop) touchMoved=true
                 if (e.pointerCount == 1 && !scaleDetector.isInProgress) {
                     panX += e.x - lastX
                     panY += e.y - lastY
@@ -154,7 +160,7 @@ class CadCanvas(context: android.content.Context): View(context) {
                 lastY=e.y
             }
         }
-        if(e.actionMasked == MotionEvent.ACTION_UP && measureMode && e.pointerCount == 1) {
+        if(e.actionMasked == MotionEvent.ACTION_UP && measureMode && e.pointerCount == 1 && !touchMoved && !scaleDetector.isInProgress) {
             val b=doc.bounds; val w=(b[2]-b[0]).coerceAtLeast(1.0); val h=(b[3]-b[1]).coerceAtLeast(1.0)
             val fit=min((width-48f)/w.toFloat(),(height-48f)/h.toFloat()).coerceAtLeast(.001f); val sc=fit*scale
             val wx=(b[0]+b[2])/2.0 + (e.x-width/2f-panX)/sc
