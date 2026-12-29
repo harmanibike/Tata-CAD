@@ -564,7 +564,9 @@ jobs:
             -DLIBREDWG_DISABLE_JSON=ON \
             -DLIBREDWG_DISABLE_WRITE=OFF \
             -DENABLE_LTO=OFF \
-            -DDISABLE_WERROR=ON
+            -DDISABLE_WERROR=ON \\
+            -DCMAKE_C_FLAGS=-Wno-error \\
+            -DCMAKE_CXX_FLAGS=-Wno-error
           if ! cmake --build build/libredwg-arm64 --parallel 2 > build/libredwg-arm64-build.log 2>&1; then
             tail -n 240 build/libredwg-arm64-build.log
             exit 1
