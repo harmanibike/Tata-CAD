@@ -13,7 +13,7 @@ patch("lib/controllers/cad_view_model.dart",
       "  copy,\n  mirror,\n  measureDistance,",
       "  copy,\n  mirror,\n  offset,\n  measureDistance,", "offset tool mode")
 patch("lib/controllers/cad_view_model.dart",
-      "      case ToolMode.copy:\n        previewDx = wx - base.x;\n        previewDy = wy - base.y;",
+      "      case ToolMode.copy:\n      case ToolMode.mirror:\n        previewDx = wx - base.x;\n        previewDy = wy - base.y;",
       "      case ToolMode.copy:\n      case ToolMode.offset:\n        previewDx = wx - base.x;\n        previewDy = wy - base.y;", "offset drag preview")
 patch("lib/controllers/cad_view_model.dart",
       "      case ToolMode.copy:\n        _commitCommand(CommandCopy(_entitiesOf(handles), previewDx, previewDy));",
