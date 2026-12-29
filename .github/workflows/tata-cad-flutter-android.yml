@@ -120,14 +120,14 @@ jobs:
                       if (vm.warnings.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Import warnings (\${vm.warnings.length})',
+                          'Import warnings (${vm.warnings.length})',
                           style: AppType.label.copyWith(color: Colors.orangeAccent),
                         ),
                         for (final warning in vm.warnings.take(5))
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              '• \$warning',
+                              '• $warning',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppType.caption,
