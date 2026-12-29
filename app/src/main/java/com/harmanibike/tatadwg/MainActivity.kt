@@ -19,9 +19,9 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.math.*
 
-data class CadLine(val x1: Double,val y1: Double,val x2: Double,val y2: Double)
-data class CadCircle(val x: Double,val y: Double,val r: Double)
-data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray)
+data class CadLine(val x1: Double,val y1: Double,val x2: Double,val y2: Double,val layer: String = "0")
+data class CadCircle(val x: Double,val y: Double,val r: Double,val layer: String = "0")
+data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray,val layers: Set<String> = setOf("0"))
 
 class MainActivity : Activity() {
     private lateinit var canvasView: CadCanvas
@@ -36,12 +36,22 @@ class MainActivity : Activity() {
         bar.addView(btn("Zoom +") { canvasView.zoom(1.25f) })
         bar.addView(btn("Zoom −") { canvasView.zoom(0.8f) })
         bar.addView(btn("Reset") { canvasView.resetView() })
+        bar.addView(btn("Layer") { showLayers() })
+        bar.addView(btn("Ukur") { canvasView.toggleMeasure(); status.text = if(canvasView.measureMode) "Ukur jarak: ketuk titik pertama" else "Mode ukur dimatikan" })
         root.addView(bar)
         canvasView=CadCanvas(this)
         root.addView(canvasView,LinearLayout.LayoutParams(-1,0,1f))
         status=TextView(this).apply { setTextColor(Color.WHITE); text="Tata DWG CAD • Buka file DXF untuk mulai"; setPadding(12,10,12,10) }
         root.addView(status)
         setContentView(root)
+    }
+    private fun showLayers() {
+        val names = canvasView.documentLayers().toList().sorted()
+        if(names.isEmpty()) return
+        val checked = names.map { canvasView.isLayerVisible(it) }.toBooleanArray()
+        android.app.AlertDialog.Builder(this).setTitle("Tampilkan layer")
+            .setMultiChoiceItems(names.toTypedArray(), checked) { _, which, value -> canvasView.setLayerVisible(names[which], value) }
+            .setPositiveButton("Selesai", null).show()
     }
     private fun openFile() {
         val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/dxf","application/octet-stream","text/plain")) }
@@ -71,6 +81,15 @@ class CadCanvas(context: android.content.Context): View(context) {
     private var panY=0f
     private var lastX=0f
     private var lastY=0f
+    private val visibleLayers = mutableSetOf<String>()
+    var measureMode = false
+        private set
+    private var measureFirst: Pair<Double,Double>? = null
+    var onMeasureResult: ((String) -> Unit)? = null
+    fun documentLayers() = doc.layers
+    fun isLayerVisible(name:String) = name in visibleLayers
+    fun setLayerVisible(name:String, visible:Boolean) { if(visible) visibleLayers.add(name) else visibleLayers.remove(name); invalidate() }
+    fun toggleMeasure() { measureMode = !measureMode; measureFirst = null; invalidate() }
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             scale = (scale * detector.scaleFactor).coerceIn(0.05f, 80f)
@@ -81,7 +100,7 @@ class CadCanvas(context: android.content.Context): View(context) {
     private val linePaint=Paint(3).apply { color=Color.rgb(80,210,255); style=Paint.Style.STROKE; strokeWidth=2f }
     private val gridPaint=Paint(3).apply { color=Color.rgb(42,51,64); strokeWidth=1f }
     private val textPaint=Paint(3).apply { color=Color.LTGRAY; textSize=24f }
-    fun setDocument(d:CadDoc) { doc=d; resetView(); invalidate() }
+    fun setDocument(d:CadDoc) { doc=d; visibleLayers.clear(); visibleLayers.addAll(d.layers); measureFirst=null; resetView(); invalidate() }
     fun zoom(f:Float) { scale=(scale*f).coerceIn(0.05f,80f); invalidate() }
     fun resetView() { scale=1f; panX=0f; panY=0f; invalidate() }
     override fun onDraw(c:Canvas) {
@@ -94,9 +113,10 @@ class CadCanvas(context: android.content.Context): View(context) {
         val s=fit*scale
         fun px(v:Double)=width/2f+(v-(b[0]+b[2])/2).toFloat()*s+panX
         fun py(v:Double)=height/2f-(v-(b[1]+b[3])/2).toFloat()*s+panY
-        doc.lines.forEach { c.drawLine(px(it.x1),py(it.y1),px(it.x2),py(it.y2),linePaint) }
-        doc.circles.forEach { c.drawCircle(px(it.x),py(it.y),(it.r*s).toFloat().coerceAtLeast(1f),linePaint) }
+        doc.lines.filter { it.layer in visibleLayers }.forEach { c.drawLine(px(it.x1),py(it.y1),px(it.x2),py(it.y2),linePaint) }
+        doc.circles.filter { it.layer in visibleLayers }.forEach { c.drawCircle(px(it.x),py(it.y),(it.r*s).toFloat().coerceAtLeast(1f),linePaint) }
         if(doc.lines.isEmpty() && doc.circles.isEmpty()) c.drawText("Buka file DXF",32f,56f,textPaint)
+        if(measureMode) c.drawText(if(measureFirst==null) "UKUR: pilih titik pertama" else "UKUR: pilih titik kedua",24f,34f,textPaint)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean {
         scaleDetector.onTouchEvent(e)
@@ -113,6 +133,16 @@ class CadCanvas(context: android.content.Context): View(context) {
                 lastY=e.y
             }
         }
+        if(e.actionMasked == MotionEvent.ACTION_UP && measureMode && e.pointerCount == 1) {
+            val b=doc.bounds; val w=(b[2]-b[0]).coerceAtLeast(1.0); val h=(b[3]-b[1]).coerceAtLeast(1.0)
+            val fit=min((width-48f)/w.toFloat(),(height-48f)/h.toFloat()).coerceAtLeast(.001f); val sc=fit*scale
+            val wx=(b[0]+b[2])/2.0 + (e.x-width/2f-panX)/sc
+            val wy=(b[1]+b[3])/2.0 - (e.y-height/2f-panY)/sc
+            val first=measureFirst
+            if(first==null) { measureFirst=wx to wy; onMeasureResult?.invoke("Titik pertama dipilih") }
+            else { val d=hypot(wx-first.first,wy-first.second); onMeasureResult?.invoke("Jarak: %.3f unit".format(d)); measureFirst=null }
+            invalidate()
+        }
         return true
     }
 }
@@ -123,7 +153,7 @@ object DxfReader {
         val pairs=ArrayList<Pair<Int,String>>()
         var i=0
         while(i+1<a.size) { val code=a[i].trim().toIntOrNull(); if(code!=null) pairs.add(code to a[i+1].trim()); i+=2 }
-        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>()
+        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>(); val layers=mutableSetOf<String>()
         var k=0
         while(k<pairs.size) {
             if(pairs[k].first==0) {
@@ -131,14 +161,16 @@ object DxfReader {
                 var end=k+1; while(end<pairs.size && pairs[end].first!=0) end++
                 val g=pairs.subList(k+1,end).groupBy({it.first},{it.second})
                 fun num(code:Int)=g[code]?.firstOrNull()?.toDoubleOrNull() ?: 0.0
+                val layer=g[8]?.firstOrNull()?.ifBlank { "0" } ?: "0"
+                layers.add(layer)
                 when(type) {
-                    "LINE" -> lines.add(CadLine(num(10),num(20),num(11),num(21)))
-                    "CIRCLE" -> circles.add(CadCircle(num(10),num(20),num(40).coerceAtLeast(0.0)))
+                    "LINE" -> lines.add(CadLine(num(10),num(20),num(11),num(21),layer))
+                    "CIRCLE" -> circles.add(CadCircle(num(10),num(20),num(40).coerceAtLeast(0.0),layer))
                     "LWPOLYLINE" -> {
                         val xs=g[10].orEmpty().mapNotNull{it.toDoubleOrNull()}
                         val ys=g[20].orEmpty().mapNotNull{it.toDoubleOrNull()}
-                        for(j in 0 until min(xs.size,ys.size)-1) lines.add(CadLine(xs[j],ys[j],xs[j+1],ys[j+1]))
-                        if((g[70]?.firstOrNull()?.toIntOrNull() ?: 0) and 1 == 1 && xs.size>1 && ys.size>1) lines.add(CadLine(xs.last(),ys.last(),xs.first(),ys.first()))
+                        for(j in 0 until min(xs.size,ys.size)-1) lines.add(CadLine(xs[j],ys[j],xs[j+1],ys[j+1],layer))
+                        if((g[70]?.firstOrNull()?.toIntOrNull() ?: 0) and 1 == 1 && xs.size>1 && ys.size>1) lines.add(CadLine(xs.last(),ys.last(),xs.first(),ys.first(),layer))
                     }
                 }
                 k=end
@@ -148,6 +180,6 @@ object DxfReader {
             circles.flatMap{listOf((it.x-it.r) to it.y,(it.x+it.r) to it.y,it.x to (it.y-it.r),it.x to (it.y+it.r))}
         val minX=coords.minOfOrNull{it.first} ?: 0.0; val maxX=coords.maxOfOrNull{it.first} ?: 100.0
         val minY=coords.minOfOrNull{it.second} ?: 0.0; val maxY=coords.maxOfOrNull{it.second} ?: 100.0
-        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY))
+        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY),layers.ifEmpty { setOf("0") })
     }
 }
