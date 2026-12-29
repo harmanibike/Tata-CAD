@@ -393,11 +393,11 @@ jobs:
                   raise SystemExit('Could not locate viewer gesture section')
               source = source.replace(method_anchor, method + method_anchor, 1)
 
-          old_canvas = """                    child: CustomPaint(
+          canvas_anchor = """child: CustomPaint(
                       size: _viewportSize,
                       painter: _buildPainter(vm, palette),
                     ),"""
-          new_canvas = """                    child: RepaintBoundary(
+          canvas_replacement = """child: RepaintBoundary(
                       key: _canvasKey,
                       child: CustomPaint(
                         size: _viewportSize,
@@ -405,9 +405,9 @@ jobs:
                       ),
                     ),"""
           if 'key: _canvasKey' not in source:
-              if old_canvas not in source:
+              if canvas_anchor not in source:
                   raise SystemExit('PDF export patch anchor missing: canvas repaint boundary')
-              source = source.replace(old_canvas, new_canvas, 1)
+              source = source.replace(canvas_anchor, canvas_replacement, 1)
 
 
 
