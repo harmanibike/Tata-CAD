@@ -253,7 +253,7 @@ jobs:
 
           replace_once('lib/widgets/toolbar_edit.dart',
           '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.circle,''',
-          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle, Icons.rectangle_outlined, 'Rectangle'),\n      (ToolMode.circle,''')
+          '''      (ToolMode.line, Icons.timeline, 'Línea'),\n      (ToolMode.rectangle, Icons.rectangle_outlined, 'Rectangle'),\n      (ToolMode.circle,''')
           PY
 
       - name: Install dependencies
