@@ -53,7 +53,7 @@ Status vocabulary:
 | Move, copy, rotate, scale | Existing editor foundation | Regression-test after every transform-tool change. |
 | Mirror | Implemented; CI verified | Build #71 passed. Physical-device behavior still needs confirmation. |
 | Offset | Implemented for one selected Line or Circle | Offset patch and Dart analysis passed in Build #74; full test/APK result still pending. Does not yet support polylines, arcs, or multiple entities. |
-| Trim | Pending | Planned first scope: line-to-line intersection trimming with explicit selection of the cutting boundary and segment to remove. |
+| Trim | Implemented in workflow patch; CI pending | First scope: two-tap line-to-line trimming. Tap a cutting LINE, then tap the portion of a second LINE to remove. Physical-device behavior and edge cases remain unverified. |
 | Extend | Pending | Design after Trim geometry helpers are stable. |
 | Fillet / Chamfer | Pending | Must handle corner geometry and radius/distance validation. |
 | Array / duplicate patterns | Pending | Optional after core modify tools. |
