@@ -240,7 +240,7 @@ jobs:
           path = Path('test/widget_test.dart')
           if path.exists():
               source = path.read_text()
-              path.write_text(source.replace('Abrir archivo', 'Open file'))
+              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Tata CAD'))
           PY
 
       - name: Run tests
