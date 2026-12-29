@@ -23,16 +23,17 @@ Bundling LibreDWG into a distributed Android application introduces GPL-3.0-or-l
 
 1. **Android NDK build probe** — cross-compile LibreDWG as a static arm64-v8a library in CI, with both DWG read and write enabled. This proves only that the native library compiles; it does not yet integrate DWG into the app.
 2. **Native bridge compilation** — `native/libredwg/android_dwg_bridge.c` contains the JNI conversion entry point, and `native/libredwg/CMakeLists.txt` links it with the Android arm64 LibreDWG static archive into `libprocad_dwg.so`. CI now validates this shared-library link and packages the `.so`. It is not yet copied into the Flutter APK or callable from Dart.
-3. **Flutter integration** — add the `.so` to the Android app, expose it through a Kotlin MethodChannel, and call it from Dart. On open, decode DWG to an app-cache DXF and pass it to the existing editor. On Save As DWG, write the edited DXF back through LibreDWG. All operations remain offline.
+3. **Flutter integration (CI build verified)** — the workflow downloads the arm64 `.so`, installs it under `android/app/src/main/jniLibs/arm64-v8a/`, generates the Kotlin `DwgBridge` and `MainActivity` MethodChannel, and adds a Dart `DwgNativeService`. Opening a DWG converts it to a temporary DXF in the app cache for the existing editor. **Save as DWG** converts the edited DXF back to DWG. The conversion runs locally/offline. The APK build and Flutter analyze/tests passed in Build #56; physical-device runtime and file-fidelity tests are still pending.
 4. **Fidelity and safety tests** — test representative DWG versions and entities (LINE, ARC, CIRCLE, LWPOLYLINE, TEXT/MTEXT, DIMENSION, BLOCK/INSERT, HATCH, SPLINE, XREF, proxy/AEC objects). Verify round-trip geometry, layers, units, linetypes, colors, lineweights and dimensions. Warn when unsupported objects may be lost.
 5. **Release gate** — do not advertise native DWG support until an Android device test confirms open/edit/save/reopen and the round-trip fixtures pass.
 
 ## Current status
 
 - Existing Pro CAD build supports DXF through the Flutter CAD engine.
-- This CI probe is the first native DWG-engine milestone.\n- JNI source and CMake shared-library target are committed; the latest CI run is validating the native link. The `.so` is not yet linked into the Flutter APK.
-- DWG is **not yet integrated** into the Android app by this document alone.
-- A successful NDK probe is not proof of DWG functionality on a phone.
+- This CI probe is the first native DWG-engine milestone.\n- JNI, CMake, Kotlin MethodChannel, Dart service, DWG open conversion, and Save as DWG integration are committed on `flutter-evaluation`.
+- Build #56 completed successfully: native arm64 library build, Flutter integration, `flutter analyze`, tests, debug APK build, and artifact upload all passed. [Actions run](https://github.com/harmanibike/Tata-CAD/actions/runs/52541540329).
+- Runtime on a physical Android arm64 device has not yet been verified. DWG round-trip fidelity is also unverified; unsupported or complex entities may be lost during DXF conversion.
+- This is **not** direct DWG editing. The editor still edits an intermediate DXF.
 
 ## Android ABI
 
