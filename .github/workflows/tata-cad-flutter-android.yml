@@ -541,6 +541,13 @@ jobs:
           path: libredwg
           submodules: recursive
 
+      - name: Checkout Pro CAD native bridge source
+        uses: actions/checkout@v4
+        with:
+          repository: harmanibike/Tata-CAD
+          ref: flutter-evaluation
+          path: procad
+
       - name: Install Android NDK and CMake
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -575,6 +582,21 @@ jobs:
           fi
           tail -n 40 build/libredwg-arm64-build.log
           find build/libredwg-arm64 -type f -name '*.a' -print
+
+      - name: Compile JNI bridge source for Android arm64
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          HOST_TAG=linux-x86_64
+          CLANG="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android24-clang"
+          test -x "$CLANG"
+          mkdir -p build/procad-jni
+          "$CLANG" -fPIC -Wall -Wextra -Werror \
+            -I"$NDK/toolchains/llvm/prebuilt/$HOST_TAG/sysroot/usr/include" \
+            -Ibuild/libredwg-arm64 -Ilibredwg/include -Ilibredwg/src \
+            -c procad/native/libredwg/android_dwg_bridge.c \
+            -o build/procad-jni/android_dwg_bridge.o
+          file build/procad-jni/android_dwg_bridge.o
           mkdir -p build/libredwg-package
           cp build/libredwg-arm64/libredwg.a build/libredwg-package/
           cp -a libredwg/src build/libredwg-package/
