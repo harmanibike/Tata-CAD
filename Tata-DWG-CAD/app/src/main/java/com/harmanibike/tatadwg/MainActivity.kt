@@ -1,0 +1,135 @@
+package com.harmanibike.tatadwg
+
+import android.app.Activity
+import android.os.Bundle
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.net.Uri
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import kotlin.math.*
+
+data class CadLine(val x1: Double,val y1: Double,val x2: Double,val y2: Double)
+data class CadCircle(val x: Double,val y: Double,val r: Double)
+data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray)
+
+class MainActivity : Activity() {
+    private lateinit var canvasView: CadCanvas
+    private lateinit var status: TextView
+    private val pick = 41
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(18,22,29)) }
+        val bar=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(8,8,8,8) }
+        fun btn(label:String, action:()->Unit)=Button(this).apply { text=label; setOnClickListener { action() } }
+        bar.addView(btn("Buka DXF") { openFile() })
+        bar.addView(btn("Zoom +") { canvasView.zoom(1.25f) })
+        bar.addView(btn("Zoom −") { canvasView.zoom(0.8f) })
+        bar.addView(btn("Reset") { canvasView.resetView() })
+        root.addView(bar)
+        canvasView=CadCanvas(this)
+        root.addView(canvasView,LinearLayout.LayoutParams(-1,0,1f))
+        status=TextView(this).apply { setTextColor(Color.WHITE); text="Tata DWG CAD • Buka file DXF untuk mulai"; setPadding(12,10,12,10) }
+        root.addView(status)
+        setContentView(root)
+    }
+    private fun openFile() {
+        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/dxf","application/octet-stream","text/plain")) }
+        startActivityForResult(i,pick)
+    }
+    @Deprecated("Legacy activity result for broad Android compatibility")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==pick && resultCode==RESULT_OK) {
+            val uri=data?.data ?: return
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val text=BufferedReader(InputStreamReader(input)).readText()
+                    val doc=DxfReader.parse(text)
+                    canvasView.setDocument(doc)
+                    status.text="DXF • ${doc.lines.size} garis • ${doc.circles.size} lingkaran"
+                }
+            } catch(e:Exception) { Toast.makeText(this,"Gagal membuka DXF: ${e.message}",Toast.LENGTH_LONG).show() }
+        }
+    }
+}
+
+class CadCanvas(context: android.content.Context): View(context) {
+    private var doc=CadDoc(emptyList(),emptyList(),doubleArrayOf(0.0,0.0,100.0,100.0))
+    private var scale=1f
+    private var panX=0f
+    private var panY=0f
+    private var lastX=0f
+    private var lastY=0f
+    private val linePaint=Paint(3).apply { color=Color.rgb(80,210,255); style=Paint.Style.STROKE; strokeWidth=2f }
+    private val gridPaint=Paint(3).apply { color=Color.rgb(42,51,64); strokeWidth=1f }
+    private val textPaint=Paint(3).apply { color=Color.LTGRAY; textSize=24f }
+    fun setDocument(d:CadDoc) { doc=d; resetView(); invalidate() }
+    fun zoom(f:Float) { scale=(scale*f).coerceIn(0.05f,80f); invalidate() }
+    fun resetView() { scale=1f; panX=0f; panY=0f; invalidate() }
+    override fun onDraw(c:Canvas) {
+        super.onDraw(c); c.drawColor(Color.rgb(13,17,23))
+        val step=48f
+        var x=panX%step; while(x<width){c.drawLine(x,0f,x,height.toFloat(),gridPaint);x+=step}
+        var y=panY%step; while(y<height){c.drawLine(0f,y,width.toFloat(),y,gridPaint);y+=step}
+        val b=doc.bounds; val w=(b[2]-b[0]).coerceAtLeast(1.0); val h=(b[3]-b[1]).coerceAtLeast(1.0)
+        val fit=min((width-48f)/w.toFloat(),(height-48f)/h.toFloat()).coerceAtLeast(.001f)
+        val s=fit*scale
+        fun px(v:Double)=width/2f+(v-(b[0]+b[2])/2).toFloat()*s+panX
+        fun py(v:Double)=height/2f-(v-(b[1]+b[3])/2).toFloat()*s+panY
+        doc.lines.forEach { c.drawLine(px(it.x1),py(it.y1),px(it.x2),py(it.y2),linePaint) }
+        doc.circles.forEach { c.drawCircle(px(it.x),py(it.y),(it.r*s).toFloat().coerceAtLeast(1f),linePaint) }
+        if(doc.lines.isEmpty() && doc.circles.isEmpty()) c.drawText("Buka file DXF",32f,56f,textPaint)
+    }
+    override fun onTouchEvent(e:MotionEvent):Boolean {
+        when(e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { lastX=e.x; lastY=e.y; return true }
+            MotionEvent.ACTION_MOVE -> { panX+=e.x-lastX; panY+=e.y-lastY; lastX=e.x; lastY=e.y; invalidate(); return true }
+            MotionEvent.ACTION_POINTER_DOWN -> { return true }
+        }
+        return true
+    }
+}
+
+object DxfReader {
+    fun parse(source:String):CadDoc {
+        val a=source.replace("\r","").split("\n")
+        val pairs=ArrayList<Pair<Int,String>>()
+        var i=0
+        while(i+1<a.size) { val code=a[i].trim().toIntOrNull(); if(code!=null) pairs.add(code to a[i+1].trim()); i+=2 }
+        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>()
+        var k=0
+        while(k<pairs.size) {
+            if(pairs[k].first==0) {
+                val type=pairs[k].second.uppercase()
+                var end=k+1; while(end<pairs.size && pairs[end].first!=0) end++
+                val g=pairs.subList(k+1,end).groupBy({it.first},{it.second})
+                fun num(code:Int)=g[code]?.firstOrNull()?.toDoubleOrNull() ?: 0.0
+                when(type) {
+                    "LINE" -> lines.add(CadLine(num(10),num(20),num(11),num(21)))
+                    "CIRCLE" -> circles.add(CadCircle(num(10),num(20),num(40).coerceAtLeast(0.0)))
+                    "LWPOLYLINE" -> {
+                        val xs=g[10].orEmpty().mapNotNull{it.toDoubleOrNull()}
+                        val ys=g[20].orEmpty().mapNotNull{it.toDoubleOrNull()}
+                        for(j in 0 until min(xs.size,ys.size)-1) lines.add(CadLine(xs[j],ys[j],xs[j+1],ys[j+1]))
+                        if((g[70]?.firstOrNull()?.toIntOrNull() ?: 0) and 1 == 1 && xs.size>1 && ys.size>1) lines.add(CadLine(xs.last(),ys.last(),xs.first(),ys.first()))
+                    }
+                }
+                k=end
+            } else k++
+        }
+        val coords=lines.flatMap{listOf(it.x1 to it.y1,it.x2 to it.y2)}+circles.map{it.x to it.y}
+        val minX=coords.minOfOrNull{it.first} ?: 0.0; val maxX=coords.maxOfOrNull{it.first} ?: 100.0
+        val minY=coords.minOfOrNull{it.second} ?: 0.0; val maxY=coords.maxOfOrNull{it.second} ?: 100.0
+        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY))
+    }
+}
