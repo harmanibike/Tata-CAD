@@ -43,6 +43,7 @@ class MainActivity : Activity() {
         root.addView(canvasView,LinearLayout.LayoutParams(-1,0,1f))
         status=TextView(this).apply { setTextColor(Color.WHITE); text="Tata DWG CAD • Buka file DXF untuk mulai"; setPadding(12,10,12,10) }
         root.addView(status)
+        canvasView.onMeasureResult = { result -> status.text = result }
         setContentView(root)
     }
     private fun showLayers() {
@@ -67,7 +68,7 @@ class MainActivity : Activity() {
                     val text=BufferedReader(InputStreamReader(input)).readText()
                     val doc=DxfReader.parse(text)
                     canvasView.setDocument(doc)
-                    status.text="DXF • ${doc.lines.size} garis • ${doc.circles.size} lingkaran"
+                    status.text="DXF • ${doc.lines.size} garis • ${doc.circles.size} lingkaran • ${doc.layers.size} layer"
                 }
             } catch(e:Exception) { Toast.makeText(this,"Gagal membuka DXF: ${e.message}",Toast.LENGTH_LONG).show() }
         }
