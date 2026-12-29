@@ -21,7 +21,8 @@ import kotlin.math.*
 
 data class CadLine(val x1: Double,val y1: Double,val x2: Double,val y2: Double,val layer: String = "0")
 data class CadCircle(val x: Double,val y: Double,val r: Double,val layer: String = "0")
-data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray,val layers: Set<String> = setOf("0"))
+data class CadArea(val layer: String, val area: Double)
+data class CadDoc(val lines: List<CadLine>,val circles: List<CadCircle>,val bounds: DoubleArray,val layers: Set<String> = setOf("0"), val areas: List<CadArea> = emptyList())
 
 class MainActivity : Activity() {
     private lateinit var canvasView: CadCanvas
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
         bar.addView(btn("Zoom −") { canvasView.zoom(0.8f) })
         bar.addView(btn("Reset") { canvasView.resetView() })
         bar.addView(btn("Layer") { showLayers() })
+        bar.addView(btn("Luas") { showAreas() })
         bar.addView(btn("Ukur") { canvasView.toggleMeasure(); status.text = if(canvasView.measureMode) "Ukur jarak: ketuk titik pertama" else "Mode ukur dimatikan" })
         root.addView(bar)
         canvasView=CadCanvas(this)
@@ -53,6 +55,18 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this).setTitle("Tampilkan layer")
             .setMultiChoiceItems(names.toTypedArray(), checked) { _, which, value -> canvasView.setLayerVisible(names[which], value) }
             .setPositiveButton("Selesai", null).show()
+    }
+    private fun showAreas() {
+        val areas = canvasView.documentAreas()
+        if (areas.isEmpty()) {
+            Toast.makeText(this, "Belum ada LWPOLYLINE tertutup untuk dihitung", Toast.LENGTH_LONG).show()
+            return
+        }
+        val items = areas.mapIndexed { index, item ->
+            "Bentuk ${index + 1} • Layer ${item.layer} • Luas: %.3f unit²".format(item.area)
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Luas bidang tertutup").setItems(items, null)
+            .setPositiveButton("Tutup", null).show()
     }
     private fun openFile() {
         val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/dxf","application/octet-stream","text/plain")) }
@@ -88,6 +102,7 @@ class CadCanvas(context: android.content.Context): View(context) {
     private var measureFirst: Pair<Double,Double>? = null
     var onMeasureResult: ((String) -> Unit)? = null
     fun documentLayers() = doc.layers
+    fun documentAreas() = doc.areas
     fun isLayerVisible(name:String) = name in visibleLayers
     fun setLayerVisible(name:String, visible:Boolean) { if(visible) visibleLayers.add(name) else visibleLayers.remove(name); invalidate() }
     fun toggleMeasure() { measureMode = !measureMode; measureFirst = null; invalidate() }
@@ -154,7 +169,7 @@ object DxfReader {
         val pairs=ArrayList<Pair<Int,String>>()
         var i=0
         while(i+1<a.size) { val code=a[i].trim().toIntOrNull(); if(code!=null) pairs.add(code to a[i+1].trim()); i+=2 }
-        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>(); val layers=mutableSetOf<String>()
+        val lines=mutableListOf<CadLine>(); val circles=mutableListOf<CadCircle>(); val layers=mutableSetOf<String>(); val areas=mutableListOf<CadArea>()
         var k=0
         while(k<pairs.size) {
             if(pairs[k].first==0) {
@@ -171,7 +186,15 @@ object DxfReader {
                         val xs=g[10].orEmpty().mapNotNull{it.toDoubleOrNull()}
                         val ys=g[20].orEmpty().mapNotNull{it.toDoubleOrNull()}
                         for(j in 0 until min(xs.size,ys.size)-1) lines.add(CadLine(xs[j],ys[j],xs[j+1],ys[j+1],layer))
-                        if((g[70]?.firstOrNull()?.toIntOrNull() ?: 0) and 1 == 1 && xs.size>1 && ys.size>1) lines.add(CadLine(xs.last(),ys.last(),xs.first(),ys.first(),layer))
+                        if((g[70]?.firstOrNull()?.toIntOrNull() ?: 0) and 1 == 1 && xs.size>2 && ys.size>2) {
+                            lines.add(CadLine(xs.last(),ys.last(),xs.first(),ys.first(),layer))
+                            var twiceArea = 0.0
+                            for (j in xs.indices) {
+                                val next = (j + 1) % xs.size
+                                twiceArea += xs[j] * ys[next] - xs[next] * ys[j]
+                            }
+                            areas.add(CadArea(layer, abs(twiceArea) / 2.0))
+                        }
                     }
                 }
                 k=end
@@ -181,6 +204,6 @@ object DxfReader {
             circles.flatMap{listOf((it.x-it.r) to it.y,(it.x+it.r) to it.y,it.x to (it.y-it.r),it.x to (it.y+it.r))}
         val minX=coords.minOfOrNull{it.first} ?: 0.0; val maxX=coords.maxOfOrNull{it.first} ?: 100.0
         val minY=coords.minOfOrNull{it.second} ?: 0.0; val maxY=coords.maxOfOrNull{it.second} ?: 100.0
-        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY),layers.ifEmpty { setOf("0") })
+        return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY),layers.ifEmpty { setOf("0") },areas)
     }
 }
