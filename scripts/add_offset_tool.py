@@ -90,6 +90,46 @@ List<CadPoint3>? offsetPolylineVertices(
 /// Altura de texto de cota proporcional a la medida, con clamps.""",
       "polyline offset geometry helper")
 
+patch("lib/utils/geometry.dart",
+      "/// Altura de texto de cota proporcional a la medida, con clamps.",
+      r"""/// Offsets a single open LWPOLYLINE circular bulge segment while preserving
+/// its bulge value. Positive amount is to the left of the arc direction.
+/// Mixed line/arc joins require a separate intersection solver and are rejected.
+List<LwVertex>? offsetSingleBulgeArc(
+  List<LwVertex> points,
+  bool closed,
+  double amount,
+) {
+  if (closed || points.length != 2 || amount.abs() < epsilon) return null;
+  final bulge = points.first.bulge;
+  if (bulge.abs() < epsilon) return null;
+  final center = bulgeCenter(
+    points.first.x, points.first.y, points.last.x, points.last.y, bulge,
+  );
+  if (center == null) return null;
+  final radius = distance(center.x, center.y, points.first.x, points.first.y);
+  final nextRadius = radius - (bulge > 0 ? amount : -amount);
+  if (!nextRadius.isFinite || nextRadius < epsilon) return null;
+
+  CadPoint3 shifted(LwVertex point) {
+    final angle = math.atan2(point.y - center.y, point.x - center.x);
+    return CadPoint3(
+      center.x + nextRadius * math.cos(angle),
+      center.y + nextRadius * math.sin(angle),
+    );
+  }
+
+  final start = shifted(points.first);
+  final end = shifted(points.last);
+  return [
+    LwVertex(start.x, start.y, bulge: bulge),
+    LwVertex(end.x, end.y, bulge: points.last.bulge),
+  ];
+}
+
+/// Altura de texto de cota proporcional a la medida, con clamps.""",
+      "single curved bulge offset helper")
+
 patch("lib/controllers/cad_view_model.dart",
       "  copy,\n  mirror,\n  measureDistance,",
       "  copy,\n  mirror,\n  offset,\n  measureDistance,",
@@ -141,7 +181,31 @@ new = r"""      case ToolMode.offset:
             }
           } else if (entity case final CadLwPolyline poly) {
             if (poly.points.any((v) => v.bulge.abs() > 1e-9)) {
-              error = 'Offset does not yet support curved polyline segments.';
+              if (poly.points.length == 2 && !poly.closed &&
+                  poly.points.first.bulge.abs() > 1e-9) {
+                final first = poly.points.first;
+                final last = poly.points.last;
+                final center = bulgeCenter(first.x, first.y, last.x, last.y, first.bulge);
+                if (center != null) {
+                  final rx = base.x - center.x;
+                  final ry = base.y - center.y;
+                  final radialLength = math.sqrt(rx * rx + ry * ry);
+                  if (radialLength > 1e-9) {
+                    final side = first.bulge > 0 ? -1.0 : 1.0;
+                    final amount = previewDx * side * rx / radialLength +
+                        previewDy * side * ry / radialLength;
+                    final shifted = offsetSingleBulgeArc(poly.points, poly.closed, amount);
+                    if (shifted != null) {
+                      offsetEntity = poly.copyWith(
+                        handle: nextHandle(),
+                        points: shifted,
+                      );
+                    }
+                  }
+                }
+              } else {
+                error = 'Curved Offset currently supports one open bulge-arc segment; mixed or closed arc polylines are not supported yet.';
+              }
             } else {
               final vertices = poly.points.map((v) => CadPoint3(v.x, v.y)).toList();
               if (vertices.length >= 2) {
@@ -257,6 +321,50 @@ if "group('offsetPolylineVertices'" not in test_source:
         ],
         false,
         2,
+      ), isNull);
+    });
+  });
+
+"""
+    anchor = "  group('pointOnBulge', () {"
+    tests = r"""  group('offsetSingleBulgeArc', () {
+    test('offsets a CCW bulge arc inward and preserves bulge', () {
+      const bulge = 0.41421356237309503;
+      const points = [
+        LwVertex(1, 0, bulge: bulge),
+        LwVertex(-1, 0),
+      ];
+      final center = bulgeCenter(1, 0, -1, 0, bulge)!;
+      final originalRadius = distance(center.x, center.y, 1, 0);
+      final result = offsetSingleBulgeArc(points, false, 0.25);
+      expect(result, isNotNull);
+      expect(result!.first.bulge, closeTo(bulge, 1e-9));
+      expect(
+        distance(center.x, center.y, result.first.x, result.first.y),
+        closeTo(originalRadius - 0.25, 1e-6),
+      );
+    });
+
+    test('offsets a CW bulge arc outward', () {
+      const bulge = -0.41421356237309503;
+      final points = [LwVertex(1, 0, bulge: bulge), const LwVertex(-1, 0)];
+      final center = bulgeCenter(1, 0, -1, 0, bulge)!;
+      final originalRadius = distance(center.x, center.y, 1, 0);
+      final result = offsetSingleBulgeArc(points, false, 0.25);
+      expect(result, isNotNull);
+      expect(
+        distance(center.x, center.y, result!.first.x, result.first.y),
+        closeTo(originalRadius + 0.25, 1e-6),
+      );
+    });
+
+    test('rejects mixed, closed, or collapsed arc input', () {
+      const bulge = 0.41421356237309503;
+      final points = [LwVertex(1, 0, bulge: bulge), const LwVertex(-1, 0)];
+      expect(offsetSingleBulgeArc(points, true, 0.25), isNull);
+      expect(offsetSingleBulgeArc(points, false, 10), isNull);
+      expect(offsetSingleBulgeArc(
+        [const LwVertex(0, 0), const LwVertex(1, 0)], false, 1,
       ), isNull);
     });
   });
