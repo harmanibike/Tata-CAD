@@ -423,16 +423,22 @@ jobs:
 
 
 
-          patch("""            IconButton(
-              icon: const Icon(Icons.layers_outlined),""",
-                """            IconButton(
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              tooltip: 'Export drawing as PDF',
-              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),
-            ),
-            IconButton(
-              icon: const Icon(Icons.layers_outlined),""",
-                'PDF export button')
+          if 'tooltip: \'Export drawing as PDF\'' not in source:
+              lines = source.splitlines(keepends=True)
+              for index, line in enumerate(lines):
+                  if line.strip() == 'icon: const Icon(Icons.layers_outlined),':
+                      button = [
+                          '            IconButton(\\n',
+                          '              icon: const Icon(Icons.picture_as_pdf_outlined),\\n',
+                          "              tooltip: 'Export drawing as PDF',\\n",
+                          '              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),\\n',
+                          '            ),\\n',
+                      ]
+                      lines[index - 1:index - 1] = button
+                      break
+              else:
+                  raise SystemExit('PDF export patch anchor missing: layers toolbar icon')
+              source = ''.join(lines)
 
           path.write_text(source)
           PY
