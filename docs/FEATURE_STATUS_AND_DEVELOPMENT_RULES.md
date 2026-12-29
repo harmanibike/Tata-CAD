@@ -1,0 +1,160 @@
+# Pro CAD — Feature Status, Development Rules, and Build Notes
+
+**Last updated:** 2026-12-30  
+**Repository:** https://github.com/harmanibike/Tata-CAD  
+**Active development branch:** `flutter-evaluation`  
+**Protected branch:** `main` — keep untouched unless the user explicitly authorizes a merge.
+
+This document is the working checklist and product contract for Pro CAD. Update it whenever a feature is implemented, verified, deferred, or found to have limitations.
+
+## 1. Product identity and non-negotiable rules
+
+Pro CAD is an Android-first, lightweight 2D CAD application.
+
+- No AI functionality of any kind. AI CAD Editor is a visual/interface reference only.
+- Modern, clean, minimal interface; drawing canvas remains the main focus.
+- Lightweight rendering, restrained animations/effects, efficient memory use.
+- Offline-first for core drawing, editing, file operations, and measurement.
+- No advertisements.
+- English user interface.
+- Touch-first UX: pinch zoom, pan, accurate selection, usable touch targets.
+- Prefer free/open-source dependencies when practical; comply with all licenses.
+- Prioritize drawing correctness, stability, and file fidelity over feature count.
+- Never claim a feature is device-tested just because it compiles or passes CI.
+
+## 2. Feature inventory and current status
+
+Status vocabulary:
+- **Implemented in source:** code or patch exists in the development branch.
+- **CI verified:** relevant automated checks/build passed in a named run.
+- **Device verified:** manually tested on a physical Android device.
+- **Pending:** not yet implemented or not yet sufficiently verified.
+
+### App shell and usability
+
+| Feature | Status | Notes |
+|---|---|---|
+| Pro CAD app identity/package | Implemented in build workflow | Package: `com.harmanibike.tatacad`; launcher name Pro CAD. |
+| English UI | Implemented in workflow patches | Continue checking newly added dialogs and panels. |
+| Lightweight responsive toolbar | CI verified in earlier build | Horizontal scrolling on narrow screens; reduced visual overhead. |
+| Responsive layer panel | Implemented in workflow patch | Narrow phones use a width based on screen size. |
+| Large drawing workspace | Existing editor foundation | Continue usability checks on different phone sizes. |
+| Startup preference restore hardening | Implemented in workflow patch | Defaults should remain usable if preferences fail. |
+| No ads / no AI | Product rule | Do not add advertising SDKs or AI services/features. |
+| Save state / recovery UX | Pending review | Test interruption, app restart, and unsaved edits. |
+
+### Drawing and editing
+
+| Feature | Status | Notes |
+|---|---|---|
+| Existing DXF editor foundation | Existing upstream Flutter engine | Verify entity support and behavior on real drawings. |
+| Line, circle, arc, ellipse, polyline, text, point | Existing editor tools | Verify each tool on device and test saving/reopening. |
+| Rectangle | Implemented by patch | Rectangle is represented as a closed polyline. |
+| Move, copy, rotate, scale | Existing editor foundation | Regression-test after every transform-tool change. |
+| Mirror | Implemented; CI verified | Build #71 passed. Physical-device behavior still needs confirmation. |
+| Offset | Implemented for one selected Line or Circle | Offset patch and Dart analysis passed in Build #74; full test/APK result still pending. Does not yet support polylines, arcs, or multiple entities. |
+| Trim | Pending | Planned first scope: line-to-line intersection trimming with explicit selection of the cutting boundary and segment to remove. |
+| Extend | Pending | Design after Trim geometry helpers are stable. |
+| Fillet / Chamfer | Pending | Must handle corner geometry and radius/distance validation. |
+| Array / duplicate patterns | Pending | Optional after core modify tools. |
+| Undo / Redo | Existing command-stack foundation | Every destructive/editing feature must be undoable and redoable. |
+
+### Layers, annotation, measurement, and output
+
+| Feature | Status | Notes |
+|---|---|---|
+| Layer manager | Existing editor foundation + responsive/English patches | Visibility, lock, color, current layer, create/rename, delete empty layer, show/hide all. |
+| Layer linetype controls | Needs verification | Check persistence and correct DXF round-trip. |
+| Layer lineweight controls | Implemented | Dropdown includes ByLayer and common mm widths; verify rendering/export. |
+| Aligned dimension | Implemented by patch | Three-tap workflow; verify text, arrows, units, and save fidelity. |
+| Distance / angle / area measurement | Existing editor foundation | Verify accuracy and display units. |
+| PDF export | Implemented | Current approach captures the canvas into an A4 landscape PDF; it is rasterized, not vector PDF. |
+| DXF export | Existing editor foundation | Test versions, layers, units, text, dimensions, and reopening. |
+| DWG open/save bridge | Integrated in source and CI workflow | DWG is converted to intermediate DXF for editing; Save as DWG converts back. This is not direct DWG editing. |
+| Vector PDF export | Pending | Desired improvement over current rasterized PDF. |
+| Print scale / paper setup | Pending | Add scale, paper size, orientation, and print preview. |
+
+### DWG compatibility and release validation
+
+| Area | Status | Notes |
+|---|---|---|
+| LibreDWG Android arm64 native library | Native compile/link verified in successful runs | Does not prove Android runtime or drawing fidelity. |
+| JNI + Kotlin MethodChannel + Dart service | Integrated in workflow/source | Device runtime still pending. |
+| DWG-to-DXF open path | Integrated | Uses app cache and local/offline conversion. |
+| DXF-to-DWG Save As path | Integrated | Unsupported entities may be lost or altered. |
+| Full DWG fidelity | Not verified; do not claim | LibreDWG has unsupported/partially supported entities, especially advanced/unknown objects. |
+| Physical Android open/edit/save/reopen | Pending | Required before release claims. |
+| Representative DWG regression fixtures | Pending | Include versions and entities listed in section 5. |
+| GPL compliance review | Required before distribution | LibreDWG is GPL-3.0-or-later; review source/notices and distribution obligations. |
+
+## 3. Build and verification record
+
+- **Build #71:** successful; Mirror tool patch, Flutter checks, Android APK build and artifact upload passed. This is CI evidence, not physical-device verification.
+- **Build #74:** native LibreDWG job succeeded; Offset patch applied; Dart analysis succeeded when last checked; automated tests were still running. Final run result must be refreshed before declaring the build successful.
+- **Build #73:** failed. Do not use it as evidence of a successful Offset build.
+- **Build #75:** running when this document was prepared; its native LibreDWG compile was still in progress.
+- **Build #72:** running when this document was prepared.
+
+Latest workflow status can be checked at:
+https://github.com/harmanibike/Tata-CAD/actions?query=branch%3Aflutter-evaluation
+
+A feature is not considered complete merely because its script applied. Require formatting/static analysis, automated tests, Android build, artifact availability, and device validation as appropriate.
+
+## 4. Rules for implementing every new feature
+
+1. Work only on `flutter-evaluation`; do not push feature work to `main`.
+2. Inspect the actual pinned upstream source, model classes, command stack, gesture routing, and rendering path before coding. Do not guess API names or patch anchors.
+3. Implement the smallest reliable scope first. State supported entity types and limitations clearly.
+4. Keep CAD geometry in world coordinates and use the existing coordinate/snap conventions.
+5. Respect entity Z values and other geometry metadata when transforming 3D-capable entities.
+6. Use the existing command/undo architecture. New edits must support Undo and Redo.
+7. Preserve handles, layers, colors, linetypes, lineweights, text styles, and other entity properties unless the operation intentionally changes them.
+8. Validate edge cases: zero-length geometry, parallel lines, coincident points, invalid radii, empty selection, locked layers, and unsupported entities.
+9. Never silently corrupt or discard unsupported drawing data. Warn the user when conversion or editing may lose fidelity.
+10. Keep touch gestures predictable: distinguish selection, drag preview, confirmation, cancellation, and snapping.
+11. Keep UI responsive on narrow Android screens; no overflow, hidden controls, or oversized permanent panels.
+12. Keep the app offline for core workflows. No account, cloud, telemetry, ad, or AI dependency without explicit approval.
+13. Add or update automated tests for geometry and commands; run formatter, analyzer, tests, and Android build.
+14. Inspect the actual CI run and logs. Report failures honestly and fix the cause before proceeding.
+15. Test on a physical Android device when possible. CI success does not prove runtime stability or DWG fidelity.
+16. Update this checklist and relevant technical documentation in the same development branch when status changes.
+17. Do not publish or distribute builds containing dependencies until license obligations are reviewed.
+
+## 5. Required regression test drawings
+
+Use small, controlled sample drawings first, then real-world DWG/DXF files. Include:
+
+- LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE, POLYLINE (open and closed).
+- TEXT, MTEXT, aligned/rotated dimensions.
+- BLOCK / INSERT and nested blocks.
+- HATCH, SPLINE, 3DFACE, SOLID.
+- Multiple layers, hidden/locked layers, colors, linetypes, lineweights.
+- Different units and drawing scales.
+- XREF, proxy/AEC, and unknown/advanced entities where available.
+- Large drawings with many entities and drawings with very small/very large coordinate ranges.
+
+For each file, check: open, visual geometry, selection, edit, undo, redo, save, close, reopen, and compare against the original. For DWG, test both DWG-to-DXF and edited-DXF-to-DWG round trips.
+
+## 6. Recommended development order
+
+1. Stabilize Offset: finish CI, fix failures, add geometry tests, and test on device.
+2. Implement Trim for line segments with explicit boundary/target selection.
+3. Add Extend using shared intersection and projection helpers.
+4. Improve polyline editing and Offset support for line-segment polylines, only after robust geometry tests.
+5. Add Fillet and Chamfer.
+6. Improve dimensions, text, snapping, and entity properties.
+7. Improve PDF export to vector output and add print setup.
+8. Run DWG/DXF compatibility and performance regression tests.
+9. Complete device validation, accessibility/usability checks, and license review before release.
+
+## 7. Definition of done
+
+A feature may be labelled **complete** only when:
+- its supported scope and limitations are documented;
+- UI and geometry behavior are implemented;
+- Undo/Redo works;
+- tests and static analysis pass;
+- Android build succeeds;
+- relevant file round-trip tests pass;
+- physical-device testing is completed where the feature affects runtime/touch/file I/O;
+- existing tools and sample drawings show no regression.
