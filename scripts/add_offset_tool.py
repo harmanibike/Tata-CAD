@@ -9,13 +9,15 @@ def patch(path, old, new, label):
         raise SystemExit(f"Could not safely locate {label} in {path}")
     p.write_text(s.replace(old, new, 1))
 
-patch("lib/utils/geometry.dart",
-      "/// Altura de texto de cota proporcional a la medida, con clamps.",
-      r"""/// Offsets a straight-segment polyline to its left by amount.
-///
-/// Returns null for degenerate segments, invalid input, or miters exceeding
-/// ten times the offset distance. Bulge arcs are handled by the caller and
-/// must not be passed as straight segments.
+geometry_path = Path("lib/utils/geometry.dart")
+geometry_source = geometry_path.read_text()
+
+if "List<CadPoint3>? offsetPolylineVertices(" not in geometry_source:
+    patch(
+        "lib/utils/geometry.dart",
+        "double clampDimTextHeight(",
+        r"""/// Offsets a straight-segment polyline to its left by amount.
+/// Returns null for degenerate segments or miters exceeding 10× offset.
 List<CadPoint3>? offsetPolylineVertices(
   List<CadPoint3> points,
   bool closed,
@@ -87,14 +89,18 @@ List<CadPoint3>? offsetPolylineVertices(
   return result;
 }
 
-/// Altura de texto de cota proporcional a la medida, con clamps.""",
-      "polyline offset geometry helper")
+double clampDimTextHeight(""",
+        "straight polyline offset helper",
+    )
 
-patch("lib/utils/geometry.dart",
-      "/// Altura de texto de cota proporcional a la medida, con clamps.",
-      r"""/// Offsets a single open LWPOLYLINE circular bulge segment while preserving
-/// its bulge value. Positive amount is to the left of the arc direction.
-/// Mixed line/arc joins require a separate intersection solver and are rejected.
+geometry_source = geometry_path.read_text()
+if "List<LwVertex>? offsetSingleBulgeArc(" not in geometry_source:
+    patch(
+        "lib/utils/geometry.dart",
+        "double clampDimTextHeight(",
+        r"""/// Offsets one open LWPOLYLINE circular bulge segment and preserves bulge.
+/// Positive amount is to the left of the arc direction. Mixed line/arc joins
+/// and closed curved polylines need a separate intersection solver.
 List<LwVertex>? offsetSingleBulgeArc(
   List<LwVertex> points,
   bool closed,
@@ -127,8 +133,9 @@ List<LwVertex>? offsetSingleBulgeArc(
   ];
 }
 
-/// Altura de texto de cota proporcional a la medida, con clamps.""",
-      "single curved bulge offset helper")
+double clampDimTextHeight(""",
+        "single bulge arc offset helper",
+    )
 
 patch("lib/controllers/cad_view_model.dart",
       "  copy,\n  mirror,\n  measureDistance,",
