@@ -51,6 +51,8 @@ jobs:
         run: |
           sed -i 's/android:label="cad_viewer"/android:label="Tata CAD"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/com\.example\.cad_viewer/com.harmanibike.tatacad/g' android/app/build.gradle.kts
+          # Keep the launcher Activity package aligned with the Android namespace.
+          find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package com\\.example\\.cad_viewer$/package com.harmanibike.tatacad/' {} \\;
           sed -i "s/CAD Viewer & Editor/Tata CAD/g" lib/main.dart
 
       - name: Harden startup preference restoration
