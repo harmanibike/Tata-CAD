@@ -480,7 +480,7 @@ jobs:
                       );
                     },
                   ),"""
-              source = source.replace(anchor, anchor + '\\n' + dropdown, 1)
+              source = source.replace(anchor, anchor + chr(10) + dropdown, 1)
               lines = source.splitlines(keepends=True)
               for index, line in enumerate(lines):
                   if line.strip() == 'if (e.lineWeight != null)' and index + 1 < len(lines):
