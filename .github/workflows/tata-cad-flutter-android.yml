@@ -220,6 +220,16 @@ jobs:
               'Privacidad': 'Privacy',
               'Snap activo': 'Snap enabled',
               'Joystick': 'Joystick',
+              'Capas': 'Layers',
+              'Mostrar todas': 'Show all',
+              'Ocultar todas': 'Hide all',
+              'Nueva capa': 'New layer',
+              'Hacer actual': 'Set current',
+              'Renombrar': 'Rename',
+              'Color de visualización': 'Display color',
+              'Desbloquear': 'Unlock',
+              'Bloquear': 'Lock',
+              'Nombre': 'Name',
           }
 
           for path in Path('lib').rglob('*.dart'):
