@@ -408,13 +408,13 @@ jobs:
                   if following != expected:
                       continue
                   lines[index:index + 4] = [
-                      indent + 'child: RepaintBoundary(\\n',
-                      indent + '  key: _canvasKey,\\n',
-                      indent + '  child: CustomPaint(\\n',
-                      indent + '    size: _viewportSize,\\n',
-                      indent + '    painter: _buildPainter(vm, palette),\\n',
-                      indent + '  ),\\n',
-                      indent + '),\\n',
+                      indent + 'child: RepaintBoundary(\n',
+                      indent + '  key: _canvasKey,\n',
+                      indent + '  child: CustomPaint(\n',
+                      indent + '    size: _viewportSize,\n',
+                      indent + '    painter: _buildPainter(vm, palette),\n',
+                      indent + '  ),\n',
+                      indent + '),\n',
                   ]
                   break
               else:
