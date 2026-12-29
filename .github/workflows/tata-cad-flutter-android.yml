@@ -299,6 +299,156 @@ jobs:
               p.write_text(s)
           PY
 
+      - name: Add PDF export to drawing canvas
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          pubspec = Path('pubspec.yaml')
+          yaml = pubspec.read_text()
+          if '  pdf:' not in yaml:
+              anchor = '  screenshot: ^3.0.0'
+              if anchor not in yaml:
+                  raise SystemExit('Could not locate export dependencies in pubspec.yaml')
+              yaml = yaml.replace(anchor, anchor + '\n  pdf: ^3.11.3', 1)
+              pubspec.write_text(yaml)
+
+          path = Path('lib/screens/viewer_screen.dart')
+          source = path.read_text()
+
+          def patch(old, new, label):
+              global source
+              if new in source:
+                  return
+              if old not in source:
+                  raise SystemExit('PDF export patch anchor missing: ' + label)
+              source = source.replace(old, new, 1)
+
+          patch("import 'dart:typed_data';",
+                "import 'dart:typed_data';\nimport 'dart:ui' as ui;",
+                'dart imports')
+          patch("import 'package:provider/provider.dart';",
+                "import 'package:provider/provider.dart';\nimport 'package:pdf/pdf.dart';\nimport 'package:pdf/widgets.dart' as pw;\nimport 'package:flutter/rendering.dart';",
+                'PDF imports')
+          patch("  Size _viewportSize = Size.zero;",
+                "  final GlobalKey _canvasKey = GlobalKey();\n  Size _viewportSize = Size.zero;",
+                'canvas key')
+
+          method_anchor = "  // -------------------------------------------------------------------------\n  // Gestos.\n  // -------------------------------------------------------------------------"
+          method = """  Future<void> _exportPdf(CadViewModel vm, BuildContext context) async {
+    try {
+      final renderObject = _canvasKey.currentContext?.findRenderObject();
+      if (renderObject is! RenderRepaintBoundary) {
+        throw StateError('Drawing canvas is not ready');
+      }
+      final captured = await renderObject.toImage(pixelRatio: 3);
+      try {
+        final data = await captured.toByteData(format: ui.ImageByteFormat.png);
+        if (data == null) {
+          throw StateError('Could not render drawing image');
+        }
+        final pdf = pw.Document();
+        final drawingImage = pw.MemoryImage(data.buffer.asUint8List());
+        pdf.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat.a4.landscape,
+            build: (pageContext) => pw.Center(
+              child: pw.Image(drawingImage, fit: pw.BoxFit.contain),
+            ),
+          ),
+        );
+        final bytes = await pdf.save();
+        final originalName = vm.document?.cadFile.fileName ?? 'drawing';
+        final baseName = originalName.replaceAll(RegExp(r'\\\\.[^.]+        working-directory: third_party/cad_viewer_flt
+        run: flutter pub get
+
+      - name: Analyze Dart source
+        working-directory: third_party/cad_viewer_flt
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Update widget test for English UI
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('test/widget_test.dart')
+          if path.exists():
+              source = path.read_text()
+              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD'))
+          PY
+
+      - name: Run tests
+        working-directory: third_party/cad_viewer_flt
+        run: flutter test
+
+      - name: Build Android debug APK
+        working-directory: third_party/cad_viewer_flt
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pro-CAD-debug
+          path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+), '');
+        final saved = await FilePicker.platform.saveFile(
+          dialogTitle: 'Export drawing as PDF',
+          fileName: '$baseName.pdf',
+          type: FileType.custom,
+          allowedExtensions: const ['pdf'],
+          bytes: bytes,
+        );
+        if (saved == null) return;
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('PDF exported: $saved')),
+          );
+        }
+      } finally {
+        captured.dispose();
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF export failed: $error')),
+        );
+      }
+    }
+  }
+
+"""
+          patch(method_anchor, method + method_anchor, 'PDF export method')
+
+          patch("""                    child: CustomPaint(
+                      size: _viewportSize,
+                      painter: _buildPainter(vm, palette),
+                    ),""",
+                """                    child: RepaintBoundary(
+                      key: _canvasKey,
+                      child: CustomPaint(
+                        size: _viewportSize,
+                        painter: _buildPainter(vm, palette),
+                      ),
+                    ),""",
+                'canvas repaint boundary')
+
+          patch("""            IconButton(
+              icon: const Icon(Icons.layers_outlined),""",
+                """            IconButton(
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              tooltip: 'Export drawing as PDF',
+              onPressed: vm.document == null ? null : () => _exportPdf(vm, context),
+            ),
+            IconButton(
+              icon: const Icon(Icons.layers_outlined),""",
+                'PDF export button')
+
+          path.write_text(source)
+          PY
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
