@@ -360,7 +360,7 @@ jobs:
         );
         final bytes = await pdf.save();
         final originalName = vm.document?.cadFile.fileName ?? 'drawing';
-        final baseName = originalName.replaceAll(RegExp(r'\\\\.[^.]+        working-directory: third_party/cad_viewer_flt
+        final baseName = originalName.contains('.') ? originalName.substring(0, originalName.lastIndexOf('.')) : originalName;
         run: flutter pub get
 
       - name: Analyze Dart source
