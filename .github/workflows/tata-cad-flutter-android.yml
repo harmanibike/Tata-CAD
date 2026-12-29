@@ -76,6 +76,38 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/integrate_dwg.py
 
+      - name: Fix narrow-screen CAD viewer toolbar overflow
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('lib/screens/viewer_screen.dart')
+          source = path.read_text()
+          start = source.find('            IconButton(\\n              icon: const Icon(Icons.undo)')
+          if start < 0:
+              raise SystemExit('Could not locate viewer toolbar action start')
+          end_marker = '            ),\\n          ],\\n        ),'
+          end = source.find(end_marker, start)
+          if end < 0:
+              raise SystemExit('Could not locate viewer toolbar action end')
+          if 'width: MediaQuery.sizeOf(context).width * 0.58' not in source:
+              actions = source[start:end + len('            ),')]
+              wrapped = '''            SizedBox(
+              width: MediaQuery.sizeOf(context).width * 0.58,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+          ''' + actions + '''
+                  ],
+                ),
+              ),
+            ),'''
+              source = source[:start] + wrapped + source[end + len('            ),'):]
+              path.write_text(source)
+          PY
+
       - name: Set English as the app UI language
         working-directory: third_party/cad_viewer_flt
         run: |
