@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.net.Uri
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -70,6 +71,13 @@ class CadCanvas(context: android.content.Context): View(context) {
     private var panY=0f
     private var lastX=0f
     private var lastY=0f
+    private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            scale = (scale * detector.scaleFactor).coerceIn(0.05f, 80f)
+            invalidate()
+            return true
+        }
+    })
     private val linePaint=Paint(3).apply { color=Color.rgb(80,210,255); style=Paint.Style.STROKE; strokeWidth=2f }
     private val gridPaint=Paint(3).apply { color=Color.rgb(42,51,64); strokeWidth=1f }
     private val textPaint=Paint(3).apply { color=Color.LTGRAY; textSize=24f }
@@ -91,10 +99,19 @@ class CadCanvas(context: android.content.Context): View(context) {
         if(doc.lines.isEmpty() && doc.circles.isEmpty()) c.drawText("Buka file DXF",32f,56f,textPaint)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean {
+        scaleDetector.onTouchEvent(e)
         when(e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { lastX=e.x; lastY=e.y; return true }
-            MotionEvent.ACTION_MOVE -> { panX+=e.x-lastX; panY+=e.y-lastY; lastX=e.x; lastY=e.y; invalidate(); return true }
-            MotionEvent.ACTION_POINTER_DOWN -> { return true }
+            MotionEvent.ACTION_DOWN -> { lastX=e.x; lastY=e.y }
+            MotionEvent.ACTION_POINTER_DOWN -> { lastX=e.x; lastY=e.y }
+            MotionEvent.ACTION_MOVE -> {
+                if (e.pointerCount == 1 && !scaleDetector.isInProgress) {
+                    panX += e.x - lastX
+                    panY += e.y - lastY
+                    invalidate()
+                }
+                lastX=e.x
+                lastY=e.y
+            }
         }
         return true
     }
@@ -127,7 +144,8 @@ object DxfReader {
                 k=end
             } else k++
         }
-        val coords=lines.flatMap{listOf(it.x1 to it.y1,it.x2 to it.y2)}+circles.map{it.x to it.y}
+        val coords=lines.flatMap{listOf(it.x1 to it.y1,it.x2 to it.y2)}+
+            circles.flatMap{listOf((it.x-it.r) to it.y,(it.x+it.r) to it.y,it.x to (it.y-it.r),it.x to (it.y+it.r))}
         val minX=coords.minOfOrNull{it.first} ?: 0.0; val maxX=coords.maxOfOrNull{it.first} ?: 100.0
         val minY=coords.minOfOrNull{it.second} ?: 0.0; val maxY=coords.maxOfOrNull{it.second} ?: 100.0
         return CadDoc(lines,circles,doubleArrayOf(minX,minY,maxX,maxY))
