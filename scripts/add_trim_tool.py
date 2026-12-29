@@ -146,4 +146,11 @@ if "(ToolMode.trim," not in source:
     )
     toolbar.write_text(source)
 
+patch(
+    "lib/screens/viewer_screen.dart",
+    "    if (vm.isDrawingTool || vm.measureMode != MeasureMode.none) {\\n      vm.canvasTap(w.dx, w.dy);",
+    "    if (vm.toolMode == ToolMode.trim) return;\\n    if (vm.isDrawingTool || vm.measureMode != MeasureMode.none) {\\n      vm.canvasTap(w.dx, w.dy);",
+    "Trim tap-only gesture routing",
+)
+
 print("Added conservative two-tap Trim for finite LINE-to-LINE intersections.")
