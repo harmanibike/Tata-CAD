@@ -83,10 +83,10 @@ jobs:
           from pathlib import Path
           path = Path('lib/screens/viewer_screen.dart')
           source = path.read_text()
-          start = source.find('            IconButton(\\n              icon: const Icon(Icons.undo)')
+          start = source.find('            IconButton(\n              icon: const Icon(Icons.undo)')
           if start < 0:
               raise SystemExit('Could not locate viewer toolbar action start')
-          end_marker = '            ),\\n          ],\\n        ),'
+          end_marker = '            ),\n          ],\n        ),'
           end = source.find(end_marker, start)
           if end < 0:
               raise SystemExit('Could not locate viewer toolbar action end')
