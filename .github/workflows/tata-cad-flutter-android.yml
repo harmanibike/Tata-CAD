@@ -72,6 +72,15 @@ jobs:
           find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package com\.example\.cad_viewer$/package com.harmanibike.tatacad/' {} \;
           sed -i "s/CAD Viewer & Editor/Pro CAD/g" lib/main.dart
 
+      - name: Configure stable Pro CAD release signing
+        id: release_signing
+        env:
+          PROCAD_KEYSTORE_BASE64: ${{ secrets.PROCAD_KEYSTORE_BASE64 }}
+          PROCAD_KEY_ALIAS: ${{ secrets.PROCAD_KEY_ALIAS }}
+          PROCAD_KEYSTORE_PASSWORD: ${{ secrets.PROCAD_KEYSTORE_PASSWORD }}
+          PROCAD_KEY_PASSWORD: ${{ secrets.PROCAD_KEY_PASSWORD }}
+        run: python3 scripts/configure_android_signing.py
+
       - name: Integrate offline DWG bridge into Flutter app
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/integrate_dwg.py
@@ -641,6 +650,30 @@ jobs:
           path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Build signed Pro CAD release APK
+        if: steps.release_signing.outputs.enabled == 'true'
+        working-directory: third_party/cad_viewer_flt
+        run: flutter build apk --release
+
+      - name: Verify signed Pro CAD release APK
+        if: steps.release_signing.outputs.enabled == 'true'
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Upload signed release APK
+        if: steps.release_signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pro-CAD-release-signed
+          path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
 
 
   dwg-engine-android-probe:
