@@ -7,6 +7,7 @@ on:
       - '.gitmodules'
       - '.github/workflows/tata-cad-flutter-android.yml'
       - 'docs/FLUTTER_ALTERNATIVE_REVIEW.md'
+      - 'docs/DWG_NATIVE_ANDROID.md'
       - 'third_party/cad_viewer_flt'
   workflow_dispatch:
 
@@ -525,3 +526,41 @@ jobs:
           path: third_party/cad_viewer_flt/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+
+  dwg-engine-android-probe:
+    name: Build offline LibreDWG engine (Android arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pinned LibreDWG source
+        uses: actions/checkout@v4
+        with:
+          repository: LibreDWG/libredwg
+          ref: 75f2f1f12e96e0ddcfc2d8a5853db73c6fc59a23
+          path: libredwg
+          submodules: recursive
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Cross-compile LibreDWG static library for Android
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cmake -S libredwg -B build/libredwg-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLIBREDWG_LIBONLY=ON \
+            -DLIBREDWG_DISABLE_PLUGINS=ON \
+            -DLIBREDWG_DISABLE_JSON=ON \
+            -DLIBREDWG_DISABLE_WRITE=OFF \
+            -DENABLE_LTO=OFF \
+            -DDISABLE_WERROR=ON
+          cmake --build build/libredwg-arm64 --parallel 2
+          find build/libredwg-arm64 -type f -name '*.a' -print
