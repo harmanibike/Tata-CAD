@@ -20,7 +20,7 @@ class CommandMirror extends CadCommand {
   final double x1, y1, x2, y2;
 
   @override
-  String get description => 'Mirror \${handles.length} entities';
+  String get description => 'Mirror ${handles.length} entities';
 
   @override
   CadDocument execute(CadDocument doc) => _apply(doc);
