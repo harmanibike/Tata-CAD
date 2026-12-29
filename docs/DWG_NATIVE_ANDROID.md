@@ -22,15 +22,15 @@ Bundling LibreDWG into a distributed Android application introduces GPL-3.0-or-l
 ## Integration stages
 
 1. **Android NDK build probe** — cross-compile LibreDWG as a static arm64-v8a library in CI, with both DWG read and write enabled. This proves only that the native library compiles; it does not yet integrate DWG into the app.
-2. **Native bridge scaffold** — `native/libredwg/android_dwg_bridge.c` now contains a JNI conversion entry point for DWG-to-DXF and DXF-to-DWG, uses the pinned public LibreDWG API, releases JNI strings, frees the drawing, and returns explicit status messages. It is source scaffolding only: it is not yet compiled into the APK or callable from Flutter. The next integration step is to add the Kotlin MethodChannel, CMake target, link dependencies, and Dart service, then validate on-device.
-3. **Flutter integration** — call the bridge locally using a MethodChannel or FFI. On open, decode DWG to an app-cache DXF and pass it to the existing editor. On Save As DWG, write the edited DXF back through LibreDWG. All operations remain offline.
+2. **Native bridge compilation** — `native/libredwg/android_dwg_bridge.c` contains the JNI conversion entry point, and `native/libredwg/CMakeLists.txt` links it with the Android arm64 LibreDWG static archive into `libprocad_dwg.so`. CI now validates this shared-library link and packages the `.so`. It is not yet copied into the Flutter APK or callable from Dart.
+3. **Flutter integration** — add the `.so` to the Android app, expose it through a Kotlin MethodChannel, and call it from Dart. On open, decode DWG to an app-cache DXF and pass it to the existing editor. On Save As DWG, write the edited DXF back through LibreDWG. All operations remain offline.
 4. **Fidelity and safety tests** — test representative DWG versions and entities (LINE, ARC, CIRCLE, LWPOLYLINE, TEXT/MTEXT, DIMENSION, BLOCK/INSERT, HATCH, SPLINE, XREF, proxy/AEC objects). Verify round-trip geometry, layers, units, linetypes, colors, lineweights and dimensions. Warn when unsupported objects may be lost.
 5. **Release gate** — do not advertise native DWG support until an Android device test confirms open/edit/save/reopen and the round-trip fixtures pass.
 
 ## Current status
 
 - Existing Pro CAD build supports DXF through the Flutter CAD engine.
-- This CI probe is the first native DWG-engine milestone.\n- A first JNI conversion bridge source file has been committed, but it is not yet linked into the Android app.
+- This CI probe is the first native DWG-engine milestone.\n- JNI source and CMake shared-library target are committed; the latest CI run is validating the native link. The `.so` is not yet linked into the Flutter APK.
 - DWG is **not yet integrated** into the Android app by this document alone.
 - A successful NDK probe is not proof of DWG functionality on a phone.
 
