@@ -55,6 +55,92 @@ jobs:
           find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package com\.example\.cad_viewer$/package com.harmanibike.tatacad/' {} \;
           sed -i "s/CAD Viewer & Editor/Tata CAD/g" lib/main.dart
 
+      - name: Set English as the app UI language
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # Translate user-facing Spanish labels while leaving CAD/DXF keywords
+          # and source comments untouched.
+          replacements = {
+              'CAD Viewer & Editor': 'Tata CAD',
+              'DXF · DWG — visualiza y edita planos': 'DXF · DWG — View and edit technical drawings',
+              'Abrir archivo': 'Open file',
+              'Archivo DWG': 'DWG file',
+              'Entendido': 'Got it',
+              'Ajustes': 'Settings',
+              'Tema': 'Theme',
+              'Unidades': 'Units',
+              'Rejilla': 'Grid',
+              'Ejes X/Y': 'X/Y axes',
+              'Joystick de paneo': 'Pan joystick',
+              'Control transparente para mover la vista (abajo a la izquierda)': 'Transparent control to pan the view (bottom left)',
+              'Cotas y texto': 'Dimensions & text',
+              'Tamaño del texto de cota': 'Dimension text size',
+              'Tamaño de las flechas': 'Arrow size',
+              'Fuente de la vista': 'Drawing font',
+              'Recientes': 'Recent files',
+              'Tus archivos recientes aparecerán aquí.': 'Your recent files will appear here.',
+              'Comando o coordenada…': 'Command or coordinate…',
+              'Historial': 'History',
+              'Línea': 'Line',
+              'Círculo': 'Circle',
+              'Arco': 'Arc',
+              'Elipse': 'Ellipse',
+              'Polilínea': 'Polyline',
+              'Texto': 'Text',
+              'Punto': 'Point',
+              'Distancia': 'Distance',
+              'Ángulo': 'Angle',
+              'Área': 'Area',
+              'Mover': 'Move',
+              'Rotar': 'Rotate',
+              'Escalar': 'Scale',
+              'Copiar': 'Copy',
+              'Duplicar': 'Duplicate',
+              'Borrar': 'Delete',
+              'Editar texto': 'Edit text',
+              'Cancelar': 'Cancel',
+              'Aceptar': 'OK',
+              'Toca una entidad para ver sus propiedades': 'Select an entity to view its properties',
+              'Capa': 'Layer',
+              'Tipo de línea': 'Linetype',
+              'Grosor': 'Lineweight',
+              'Ángulo inicio': 'Start angle',
+              'Ángulo fin': 'End angle',
+              'Vértices': 'Vertices',
+              'Cerrada': 'Closed',
+              'Contenido': 'Content',
+              'Altura': 'Height',
+              'Bloque': 'Block',
+              'Sombreado': 'Hatch',
+              'Dimensión': 'Dimension',
+              'Cara 3D': '3D face',
+              'Sólido': 'Solid',
+              'Sí': 'Yes',
+              'Hoy ': 'Today ',
+              'Guardar como': 'Save as',
+              'Guardar': 'Save',
+              'Abrir': 'Open',
+              'Nuevo': 'New',
+              'Deshacer': 'Undo',
+              'Rehacer': 'Redo',
+              'Acerca de': 'About',
+              'Privacidad': 'Privacy',
+              'Snap activo': 'Snap enabled',
+              'Joystick': 'Joystick',
+          }
+
+          for path in Path('lib').rglob('*.dart'):
+              source = path.read_text()
+              updated = source
+              for old, new in replacements.items():
+                  updated = updated.replace(old, new)
+              if updated != source:
+                  path.write_text(updated)
+          PY
+
       - name: Harden startup preference restoration
         working-directory: third_party/cad_viewer_flt
         run: |
