@@ -52,9 +52,9 @@ Status vocabulary:
 | Rectangle | Implemented by patch | Rectangle is represented as a closed polyline. |
 | Move, copy, rotate, scale | Existing editor foundation | Regression-test after every transform-tool change. |
 | Mirror | Implemented; CI verified | Build #71 passed. Physical-device behavior still needs confirmation. |
-| Offset | CI verified for one selected Line or Circle | Build #75 passed the Android workflow, including APK build and artifact upload. Does not yet support polylines, arcs, or multiple entities; physical-device behavior remains unverified. |
+| Offset | CI verified for one selected Line or Circle | Build #82 passed the Android workflow, including APK build and artifact upload. Does not yet support polylines, arcs, or multiple entities; physical-device behavior remains unverified. |
 | Trim | CI verified for two-tap LINE-to-LINE | Build #80 passed: Trim patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload. Gesture routing now avoids scale-drag handling while Trim is active. Supports only finite LINE-to-LINE intersections; device behavior and geometry edge cases remain unverified. |
-| Extend | Pending | Design after Trim geometry helpers are stable. |
+| Extend | Implemented in workflow patch; latest CI pending | V1 supports one LINE target extended to a finite LINE boundary; parallel/coincident lines and targets already reaching the boundary are rejected. Device behavior and geometry edge cases remain unverified. |
 | Fillet / Chamfer | Pending | Must handle corner geometry and radius/distance validation. |
 | Array / duplicate patterns | Pending | Optional after core modify tools. |
 | Undo / Redo | Existing command-stack foundation | Every destructive/editing feature must be undoable and redoable. |
@@ -95,6 +95,7 @@ Status vocabulary:
 - **Build #79:** latest observed status was in progress in the native LibreDWG Android build stage.
 - **Build #80:** successful. LibreDWG arm64 compile/link, DWG integration, Mirror/Offset/Trim patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload all passed. APK artifact: `Pro-CAD-debug` (Actions run `52624021050`; artifact ID `18188881971`; expires 2027-01-28). CI success is not physical-device verification.
 - **Build #82:** successful. LibreDWG arm64 compile/link, native DWG integration, Mirror/Offset/Trim/Extend patch application, Dart analysis, automated tests, Android debug APK build, and artifact upload all passed. APK artifact: `Pro-CAD-debug` (Actions run `52630126236`; artifact ID `18192335202`; 95,876,779 bytes; expires 2027-01-28). CI success is not physical-device verification.
+- **Build #85:** triggered by stable release-signing workflow changes (Actions run `52638365377`; commit `4a91e155a965ae5b06d4c87862b7abffee4916e9`). Latest observed status: in progress in the LibreDWG Android arm64 compile stage. This run includes the debug APK path and conditionally builds/verifies a signed release APK only when all four GitHub Actions secrets are configured. No permanent release key is present in the repository; signed release output remains pending user-provided secrets.
 - **Build #74:** successful; confirms the earlier Offset workflow integration.
 - **Build #73:** failed during an earlier Offset integration attempt and was superseded by later successful runs.
 
@@ -103,7 +104,7 @@ https://github.com/harmanibike/Tata-CAD/actions?query=branch%3Aflutter-evaluatio
 
 A feature is not considered complete merely because its script applied. Require formatting/static analysis, automated tests, Android build, artifact availability, and device validation as appropriate.
 
-## 4. Rules for implementing every new feature
+### Stable Android release signing\n\n- The workflow can create a signed release APK only when all four repository Actions secrets exist: `PROCAD_KEYSTORE_BASE64`, `PROCAD_KEY_ALIAS`, `PROCAD_KEYSTORE_PASSWORD`, and `PROCAD_KEY_PASSWORD`.\n- The keystore and passwords must never be committed or pasted into chat. Keep an encrypted offline backup of the keystore; losing it prevents normal updates signed with the same identity.\n- The debug APK remains a separate CI artifact and does not provide a stable update identity across GitHub runners.\n- Do not mark release signing complete until the user configures the secrets and CI verifies the release APK certificate.\n\n## 4. Rules for implementing every new feature
 
 1. Work only on `flutter-evaluation`; do not push feature work to `main`.
 2. Inspect the actual pinned upstream source, model classes, command stack, gesture routing, and rendering path before coding. Do not guess API names or patch anchors.
