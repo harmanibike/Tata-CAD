@@ -53,11 +53,11 @@ mirror_helper = """CadEntity _mirror(CadEntity e, double x1, double y1, double x
   if (lengthSq < 1e-18) return e;
   final axisAngle = math.atan2(dy, dx);
 
-  CadPoint3 reflect(double x, double y) {
+  CadPoint3 reflect(double x, double y, [double z = 0]) {
     final t = ((x - x1) * dx + (y - y1) * dy) / lengthSq;
     final px = x1 + t * dx;
     final py = y1 + t * dy;
-    return CadPoint3(2 * px - x, 2 * py - y);
+    return CadPoint3(2 * px - x, 2 * py - y, z);
   }
 
   switch (e) {
@@ -84,7 +84,7 @@ mirror_helper = """CadEntity _mirror(CadEntity e, double x1, double y1, double x
         return v.copyWith(x: q.x, y: q.y, bulge: -v.bulge);
       }).toList());
     case final CadPolyline p:
-      return p.copyWith(points: p.points.map((v) => reflect(v.x, v.y)).toList());
+      return p.copyWith(points: p.points.map((v) => reflect(v.x, v.y, v.z)).toList());
     case final CadText t:
       final p = reflect(t.x, t.y);
       return t.copyWith(x: p.x, y: p.y, rotation: 2 * axisAngle - t.rotation);
@@ -103,12 +103,12 @@ mirror_helper = """CadEntity _mirror(CadEntity e, double x1, double y1, double x
       return pt.copyWith(x: p.x, y: p.y);
     case final CadHatch h:
       return h.copyWith(boundaries: h.boundaries.map((b) => b.copyWith(
-        points: b.points.map((p) => reflect(p.x, p.y)).toList(),
+        points: b.points.map((p) => reflect(p.x, p.y, p.z)).toList(),
       )).toList());
     case final CadSpline sp:
       return sp.copyWith(
-        controlPoints: sp.controlPoints.map((p) => reflect(p.x, p.y)).toList(),
-        fitPoints: sp.fitPoints?.map((p) => reflect(p.x, p.y)).toList(),
+        controlPoints: sp.controlPoints.map((p) => reflect(p.x, p.y, p.z)).toList(),
+        fitPoints: sp.fitPoints?.map((p) => reflect(p.x, p.y, p.z)).toList(),
       );
     case final CadDim d:
       final a = reflect(d.x1, d.y1);
@@ -120,9 +120,9 @@ mirror_helper = """CadEntity _mirror(CadEntity e, double x1, double y1, double x
         x3: c.x, y3: c.y, x4: f.x, y4: f.y,
       );
     case final Cad3dFace f:
-      return f.copyWith(corners: f.corners.map((p) => reflect(p.x, p.y)).toList());
+      return f.copyWith(corners: f.corners.map((p) => reflect(p.x, p.y, p.z)).toList());
     case final CadSolid s:
-      return s.copyWith(corners: s.corners.map((p) => reflect(p.x, p.y)).toList());
+      return s.copyWith(corners: s.corners.map((p) => reflect(p.x, p.y, p.z)).toList());
   }
 }
 
