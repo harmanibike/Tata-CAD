@@ -52,8 +52,8 @@ Status vocabulary:
 | Rectangle | Implemented by patch | Rectangle is represented as a closed polyline. |
 | Move, copy, rotate, scale | Existing editor foundation | Regression-test after every transform-tool change. |
 | Mirror | Implemented; CI verified | Build #71 passed. Physical-device behavior still needs confirmation. |
-| Offset | Implemented for one selected Line or Circle | Offset patch and Dart analysis passed in Build #74; full test/APK result still pending. Does not yet support polylines, arcs, or multiple entities. |
-| Trim | Implemented in workflow patch; CI pending | First scope: two-tap line-to-line trimming. Tap a cutting LINE, then tap the portion of a second LINE to remove. Physical-device behavior and edge cases remain unverified. |
+| Offset | CI verified for one selected Line or Circle | Build #75 passed the Android workflow, including APK build and artifact upload. Does not yet support polylines, arcs, or multiple entities; physical-device behavior remains unverified. |
+| Trim | Implemented; initial CI passed; touch-routing fix pending | Build #77 passed analysis, tests, APK build, and upload for the initial two-tap LINE-to-LINE version. Build #78 failed while applying the follow-up touch-routing patch. Commits `f3c28072` and `749bcf00` contain the correction attempts; Builds #79/#80 were still running in the native DWG stage at last check. Device behavior and geometry edge cases remain unverified. |
 | Extend | Pending | Design after Trim geometry helpers are stable. |
 | Fillet / Chamfer | Pending | Must handle corner geometry and radius/distance validation. |
 | Array / duplicate patterns | Pending | Optional after core modify tools. |
@@ -89,11 +89,13 @@ Status vocabulary:
 
 ## 3. Build and verification record
 
-- **Build #71:** successful; Mirror tool patch, Flutter checks, Android APK build and artifact upload passed. This is CI evidence, not physical-device verification.
-- **Build #74:** native LibreDWG job succeeded; Offset patch applied; Dart analysis succeeded when last checked; automated tests were still running. Final run result must be refreshed before declaring the build successful.
-- **Build #73:** failed. Do not use it as evidence of a successful Offset build.
-- **Build #75:** running when this document was prepared; its native LibreDWG compile was still in progress.
-- **Build #72:** running when this document was prepared.
+- **Build #75:** successful; Offset integration, Flutter checks, Android debug APK build, and artifact upload passed. This is CI evidence, not physical-device verification.
+- **Build #77:** successful; Trim initial implementation passed Dart analysis, automated tests, Android debug APK build, and artifact upload. This does not verify Trim behavior on a physical device.
+- **Build #78:** failed while applying the follow-up touch-routing patch; do not treat it as a successful build.
+- **Build #79:** latest observed status was in progress in the native LibreDWG Android build stage.
+- **Build #80:** latest observed status was in progress in the native LibreDWG Android build stage.
+- **Build #74:** successful; confirms the earlier Offset workflow integration.
+- **Build #73:** failed during an earlier Offset integration attempt and was superseded by later successful runs.
 
 Latest workflow status can be checked at:
 https://github.com/harmanibike/Tata-CAD/actions?query=branch%3Aflutter-evaluation
