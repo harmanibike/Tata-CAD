@@ -599,6 +599,10 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/add_offset_tool.py
 
+      - name: Add Trim editing tool
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/add_trim_tool.py
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
