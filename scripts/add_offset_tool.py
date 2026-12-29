@@ -270,6 +270,7 @@ patch("lib/screens/viewer_screen.dart",
 
 test_path = Path("test/utils/geometry_test.dart")
 test_source = test_path.read_text()
+
 if "group('offsetPolylineVertices'" not in test_source:
     anchor = "  group('pointOnBulge', () {"
     tests = r"""  group('offsetPolylineVertices', () {
@@ -326,6 +327,11 @@ if "group('offsetPolylineVertices'" not in test_source:
   });
 
 """
+    if anchor not in test_source:
+        raise SystemExit("Could not locate geometry test insertion point")
+    test_source = test_source.replace(anchor, tests + anchor, 1)
+
+if "group('offsetSingleBulgeArc'" not in test_source:
     anchor = "  group('pointOnBulge', () {"
     tests = r"""  group('offsetSingleBulgeArc', () {
     test('offsets a CCW bulge arc inward and preserves bulge', () {
@@ -358,7 +364,7 @@ if "group('offsetPolylineVertices'" not in test_source:
       );
     });
 
-    test('rejects mixed, closed, or collapsed arc input', () {
+    test('rejects closed or collapsed arc input', () {
       const bulge = 0.41421356237309503;
       final points = [LwVertex(1, 0, bulge: bulge), const LwVertex(-1, 0)];
       expect(offsetSingleBulgeArc(points, true, 0.25), isNull);
@@ -371,7 +377,9 @@ if "group('offsetPolylineVertices'" not in test_source:
 
 """
     if anchor not in test_source:
-        raise SystemExit("Could not locate geometry test insertion point")
-    test_path.write_text(test_source.replace(anchor, tests + anchor, 1))
+        raise SystemExit("Could not locate bulge test insertion point")
+    test_source = test_source.replace(anchor, tests + anchor, 1)
+
+test_path.write_text(test_source)
 
 print("Added straight-segment polyline Offset with miter joins and regression tests.")
