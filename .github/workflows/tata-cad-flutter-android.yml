@@ -224,6 +224,38 @@ jobs:
           path.write_text(source)
           PY
 
+      - name: Add rectangle drawing tool
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  return
+              if old not in s:
+                  raise SystemExit(f'Could not find patch point in {path}: {old[:80]!r}')
+              p.write_text(s.replace(old, new, 1))
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''  line,\n  circle,\n  arc,''',
+          '''  line,\n  rectangle,\n  circle,\n  arc,''')
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''      case ToolMode.line:\n        _draftLine(snapped);\n      case ToolMode.circle:''',
+          '''      case ToolMode.line:\n        _draftLine(snapped);\n      case ToolMode.rectangle:\n        _draftRectangle(snapped);\n      case ToolMode.circle:''')
+
+          replace_once('lib/controllers/cad_view_model.dart',
+          '''  void _draftCircle(CadPoint3 p) {''',
+          '''  /// Creates a closed rectangular polyline from two opposite corners.\n  void _draftRectangle(CadPoint3 p) {\n    if (draftPoints.isEmpty) {\n      draftPoints.add(p);\n      anchor = p;\n      notifyListeners();\n      return;\n    }\n    final a = draftPoints.first;\n    final minX = a.x < p.x ? a.x : p.x;\n    final maxX = a.x > p.x ? a.x : p.x;\n    final minY = a.y < p.y ? a.y : p.y;\n    final maxY = a.y > p.y ? a.y : p.y;\n    if ((maxX - minX).abs() < 1e-9 || (maxY - minY).abs() < 1e-9) {\n      return;\n    }\n    _commitCommand(\n      CommandCreate([\n        CadLwPolyline(\n          handle: nextHandle(),\n          layer: currentLayerName,\n          points: [\n            LwVertex(minX, minY),\n            LwVertex(maxX, minY),\n            LwVertex(maxX, maxY),\n            LwVertex(minX, maxY),\n          ],\n          closed: true,\n        ),\n      ]),\n    );\n    draftPoints.clear();\n    anchor = null;\n    setTool(ToolMode.select);\n  }\n\n  void _draftCircle(CadPoint3 p) {''')
+
+          replace_once('lib/widgets/toolbar_edit.dart',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.circle,''',
+          '''      (ToolMode.line, Icons.timeline, 'Line'),\n      (ToolMode.rectangle, Icons.rectangle_outlined, 'Rectangle'),\n      (ToolMode.circle,''')
+          PY
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
