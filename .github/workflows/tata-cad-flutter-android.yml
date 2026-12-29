@@ -591,6 +591,10 @@ jobs:
               path.write_text(source)
           PY
 
+      - name: Add Mirror editing tool
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/add_mirror_tool.py
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
