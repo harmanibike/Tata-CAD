@@ -53,6 +53,89 @@ jobs:
           sed -i 's/com\.example\.cad_viewer/com.harmanibike.tatacad/g' android/app/build.gradle.kts
           sed -i "s/CAD Viewer & Editor/Tata CAD/g" lib/main.dart
 
+      - name: Harden startup preference restoration
+        working-directory: third_party/cad_viewer_flt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("lib/controllers/cad_view_model.dart")
+          source = path.read_text()
+          pattern = re.compile(
+              r"  Future<void> _restorePreferences\(\) async \{.*?\n  \}\n\n  Future<void> _persist\(\) async \{",
+              re.S,
+          )
+          replacement = """  Future<void> _restorePreferences() async {
+            // Preferences must never prevent the CAD editor from opening.
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              final themeIndex = prefs.getInt('theme');
+              if (themeIndex != null &&
+                  themeIndex >= 0 &&
+                  themeIndex < AppThemeMode.values.length) {
+                themeMode = AppThemeMode.values[themeIndex];
+              }
+              final unitsIndex = prefs.getInt('units');
+              if (unitsIndex != null &&
+                  unitsIndex >= 0 &&
+                  unitsIndex < UnitsType.values.length) {
+                units = UnitsType.values[unitsIndex];
+              }
+              final gridIndex = prefs.getInt('gridType');
+              if (gridIndex != null &&
+                  gridIndex >= 0 &&
+                  gridIndex < GridType.values.length) {
+                gridType = GridType.values[gridIndex];
+              }
+              showAxes = prefs.getBool('showAxes') ?? true;
+              showCrosshair = prefs.getBool('showCrosshair') ?? true;
+              showJoystick = prefs.getBool('showJoystick') ?? true;
+
+              final snap = _loadSnapSettings(prefs);
+              if (snap != null) {
+                snapEngine.settings = snap;
+              }
+
+              final recent = prefs.getStringList('recentFiles');
+              if (recent != null) {
+                final restored = <RecentFile>[];
+                for (final entry in recent) {
+                  try {
+                    restored.add(RecentFile.fromJson(_jsonDecode(entry)));
+                  } catch (error) {
+                    debugPrint('Tata CAD: ignoring invalid recent-file entry: $error');
+                  }
+                }
+                recentFiles = restored;
+              }
+
+              final ver = prefs.getInt('saveVersion');
+              if (ver != null) {
+                saveVersion = ver == 0
+                    ? DxfWriteVersion.r2000
+                    : DxfWriteVersion.r12;
+              }
+              dimTextScale = prefs.getDouble('dimTextScale') ?? 1.0;
+              dimArrowScale = prefs.getDouble('dimArrowScale') ?? 1.0;
+              dimFontFamily = prefs.getString('dimFontFamily') ?? '';
+            } catch (error, stackTrace) {
+              // Keep defaults and continue to Home if Android storage/plugin
+              // preferences are unavailable or contain incompatible values.
+              debugPrint('Tata CAD: preference restore skipped: $error');
+              debugPrintStack(stackTrace: stackTrace);
+            }
+            if (!hasListeners) return;
+            notifyListeners();
+          }
+
+          Future<void> _persist() async {"""
+          source, count = pattern.subn(lambda _: replacement, source, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate _restorePreferences() safely")
+          path.write_text(source)
+          PY
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
