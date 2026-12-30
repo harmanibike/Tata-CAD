@@ -346,3 +346,144 @@ source = source.replace("bottom: 60,\n            child: ZoomControls(", "bottom
 source = source.replace("bottom: 52,\n            child: CommandBar(),", "bottom: 132,\n            child: CommandBar(),", 1)
 viewer.write_text(source)
 print("Applied six-category mobile toolbar and Snap/Ortho/Grid controls.")
+
+
+# Add editable entity style controls to the existing contextual property sheet.
+properties = Path("lib/widgets/property_panel.dart")
+props = properties.read_text()
+if "Widget _styleEditors(" not in props:
+    anchor = "        _row('Capa', e.layer),"
+    block = """        _styleEditors(context, vm, e, editable: sel.length == 1),
+"""
+    if anchor not in props:
+        raise SystemExit("Entity property insertion anchor missing")
+    props = props.replace(anchor, block + anchor, 1)
+
+    method_anchor = "  List<Widget> _geometryRows(CadEntity e, CadViewModel vm) {"
+    methods = r'''  Widget _styleEditors(
+    BuildContext context,
+    CadViewModel vm,
+    CadEntity entity, {
+    required bool editable,
+  }) {
+    final layer = vm.layerByName(entity.layer);
+    final locked = layer?.locked ?? false;
+    final enabled = editable && !locked;
+    final layers = vm.layers.where((item) => !item.locked || item.name == entity.layer).toList();
+    final linetypes = <String>{
+      'Continuous',
+      ...?vm.document?.cadFile.lineTypes.keys,
+      if (entity.lineType != null) entity.lineType!,
+    }.toList()..sort();
+    const weights = ['0.13', '0.18', '0.25', '0.35', '0.50', '0.70', '1.00'];
+
+    Widget field(String label, String value, List<DropdownMenuItem<String>> items,
+        ValueChanged<String?> onChanged) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: DropdownButtonFormField<String>(
+          value: value,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: label,
+            isDense: true,
+            border: const OutlineInputBorder(),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          ),
+          items: items,
+          onChanged: enabled ? onChanged : null,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text('Entity style', style: AppType.label),
+        if (!editable)
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 8),
+            child: Text('Select one entity to edit its properties.'),
+          ),
+        if (locked)
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 8),
+            child: Text('This entity is on a locked layer. Unlock the layer to edit it.'),
+          ),
+        field(
+          'Layer',
+          entity.layer,
+          [
+            for (final item in layers)
+              DropdownMenuItem(value: item.name, child: Text(item.name)),
+          ],
+          (value) {
+            if (value == null || value == entity.layer) return;
+            final target = vm.layerByName(value);
+            if (target == null || target.locked) return;
+            vm.modifyEntity(entity.handle, entity.copyWith(layer: value));
+          },
+        ),
+        field(
+          'Color',
+          entity.color == null ? 'bylayer' : 'aci:\${entity.color}',
+          [
+            const DropdownMenuItem(value: 'bylayer', child: Text('ByLayer')),
+            for (var aci = 1; aci <= 9; aci++)
+              DropdownMenuItem(value: 'aci:$aci', child: Text('ACI $aci')),
+            if (entity.color != null && (entity.color! < 1 || entity.color! > 9))
+              DropdownMenuItem(value: 'aci:\${entity.color}', child: Text('ACI \${entity.color}')),
+          ],
+          (value) {
+            if (value == null) return;
+            final color = value == 'bylayer' ? null : int.tryParse(value.substring(4));
+            vm.modifyEntity(entity.handle, entity.copyWith(color: color));
+          },
+        ),
+        field(
+          'Linetype',
+          entity.lineType ?? 'bylayer',
+          [
+            const DropdownMenuItem(value: 'bylayer', child: Text('ByLayer')),
+            for (final type in linetypes)
+              DropdownMenuItem(value: type, child: Text(type)),
+          ],
+          (value) {
+            if (value == null) return;
+            vm.modifyEntity(
+              entity.handle,
+              entity.copyWith(lineType: value == 'bylayer' ? null : value),
+            );
+          },
+        ),
+        field(
+          'Lineweight',
+          entity.lineWeight == null ? 'bylayer' : entity.lineWeight!.toStringAsFixed(2),
+          [
+            const DropdownMenuItem(value: 'bylayer', child: Text('ByLayer')),
+            for (final weight in weights)
+              DropdownMenuItem(value: weight, child: Text('$weight mm')),
+            if (entity.lineWeight != null &&
+                !weights.contains(entity.lineWeight!.toStringAsFixed(2)))
+              DropdownMenuItem(
+                value: entity.lineWeight!.toStringAsFixed(2),
+                child: Text('\${entity.lineWeight!.toStringAsFixed(2)} mm'),
+              ),
+          ],
+          (value) {
+            if (value == null) return;
+            final weight = value == 'bylayer' ? null : double.tryParse(value);
+            vm.modifyEntity(entity.handle, entity.copyWith(lineWeight: weight));
+          },
+        ),
+        const Divider(),
+      ],
+    );
+  }
+
+'''
+    if method_anchor not in props:
+        raise SystemExit("Entity style editor method anchor missing")
+    props = props.replace(method_anchor, methods + method_anchor, 1)
+    properties.write_text(props)
