@@ -607,7 +607,14 @@ jobs:
       - name: Add Offset editing tool
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/add_offset_tool.py
-\n      - name: Add bulge-preserving polyline vertex insertion geometry\n        working-directory: third_party/cad_viewer_flt\n        run: python3 ../../scripts/add_polyline_vertex_tools.py\n
+      - name: Add bulge-preserving polyline vertex insertion geometry
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/add_polyline_vertex_tools.py
+
+      - name: Integrate interactive polyline vertex insertion
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/add_polyline_vertex_editor.py
+
       - name: Add Trim editing tool
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/add_trim_tool.py
