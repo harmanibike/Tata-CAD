@@ -18,12 +18,24 @@ replace_once(vm,
 """  polyline,
   hatch,
   text,""", "ToolMode hatch enum")
-replace_once(vm,
-"""      toolMode == ToolMode.polyline ||
-      toolMode == ToolMode.point;""",
-"""      toolMode == ToolMode.polyline ||
-      toolMode == ToolMode.hatch ||
-      toolMode == ToolMode.point;""", "drawing tool predicate")
+# Keep the predicate patch tolerant of nearby upstream formatting changes.
+vm_path = Path(vm)
+vm_source = vm_path.read_text()
+if "toolMode == ToolMode.hatch ||" not in vm_source:
+    marker = "bool get isDrawingTool =>"
+    start = vm_source.find(marker)
+    if start < 0:
+        raise SystemExit("Could not locate isDrawingTool getter")
+    end = vm_source.find(";", start)
+    if end < 0:
+        raise SystemExit("Could not locate end of isDrawingTool getter")
+    block = vm_source[start:end + 1]
+    needle = "toolMode == ToolMode.polyline ||"
+    if needle not in block:
+        raise SystemExit("Could not locate polyline entry in isDrawingTool getter")
+    block = block.replace(needle, needle + "\\n      toolMode == ToolMode.hatch ||", 1)
+    vm_source = vm_source[:start] + block + vm_source[end + 1:]
+    vm_path.write_text(vm_source)
 replace_once(vm,
 """      case ToolMode.polyline:
         _draftPolyline(snapped);
