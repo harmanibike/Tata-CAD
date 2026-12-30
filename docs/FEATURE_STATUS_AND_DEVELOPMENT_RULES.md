@@ -188,7 +188,7 @@ The mobile integration script now injects editable style controls into the exist
 - Set entity color to ByLayer or ACI 1–9; preserve and display an existing ACI override outside that quick-pick range.
 - Set linetype to ByLayer or a linetype defined in the drawing.
 - Set lineweight to ByLayer or one of the common explicit millimetre values; preserve an existing non-standard value.
-- Route each change through the existing `modifyEntity` / `CommandModifyProps` command path so Undo/Redo and DXF save use the normal document model.
+- Route each change through the existing `modifyEntity` / `CommandModifyProps` command path so Undo/Redo and DXF save use the normal document model; retain the edited entity selection so the panel supports successive changes.
 - Disable editing when the entity is on a locked layer or when multiple entities are selected. Unlock the layer first; multi-entity property editing remains out of scope for this first pass.
 
 This is an implementation step, **not a completion claim**. The next CI run must verify the generated Dart source with formatter, analyzer, tests, and Android build. Follow up with round-trip checks for ByLayer/explicit color, linetype, lineweight, layer reassignment, and Undo/Redo. The current ACI quick-pick exposes 1–9 only; expand the palette after validating the UI and color mapping.
