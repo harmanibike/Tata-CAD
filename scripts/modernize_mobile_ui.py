@@ -487,3 +487,37 @@ if "Widget _styleEditors(" not in props:
         raise SystemExit("Entity style editor method anchor missing")
     props = props.replace(method_anchor, methods + method_anchor, 1)
     properties.write_text(props)
+
+
+# Keep a single edited entity selected so the property sheet remains usable
+# for successive style changes. The command itself still uses undo/redo.
+view_model = Path("lib/controllers/cad_view_model.dart")
+vm_source = view_model.read_text()
+old_modify = """  void modifyEntity(String handle, CadEntity updated) {
+    final doc = _document;
+    final before = doc?.getEntity(handle);
+    if (doc == null || before == null) {
+      return;
+    }
+    _commitCommand(CommandModifyProps(handle, before, updated));
+  }"""
+new_modify = """  void modifyEntity(String handle, CadEntity updated) {
+    final doc = _document;
+    final before = doc?.getEntity(handle);
+    if (doc == null || before == null) {
+      return;
+    }
+    final keepSelection = selection.contains(handle);
+    _commitCommand(CommandModifyProps(handle, before, updated));
+    if (keepSelection) {
+      selection.selectOne(handle);
+      _updateGrips();
+      selectionVersion++;
+      notifyListeners();
+    }
+  }"""
+if old_modify in vm_source:
+    vm_source = vm_source.replace(old_modify, new_modify, 1)
+    view_model.write_text(vm_source)
+elif "final keepSelection = selection.contains(handle);" not in vm_source:
+    raise SystemExit("Could not safely patch modifyEntity selection preservation")
