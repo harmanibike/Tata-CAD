@@ -50,7 +50,7 @@ class MobileCadControls extends StatelessWidget {
         const Spacer(),
         _ModeChip('Snap', Icons.ads_click, snap.enabled,
             () => vm.setSnapSettings(snap.copyWith(enabled: !snap.enabled))),
-        _ModeChip('Ortho', Icons.right_angle, snap.ortho,
+        _ModeChip('Ortho', Icons.straighten, snap.ortho,
             () => vm.setSnapSettings(snap.copyWith(ortho: !snap.ortho))),
         _ModeChip('Grid', Icons.grid_4x4, vm.gridType != GridType.none,
             () => vm.setGridType(vm.gridType == GridType.none
