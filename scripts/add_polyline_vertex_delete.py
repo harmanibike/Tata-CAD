@@ -44,7 +44,9 @@ patch(
     "delete vertex canvas tap dispatch",
 )
 
-vm = vm_path.read_text()\n\nmethod_anchor = "  /// Tap secundario / confirmar (doble tap o enter)."
+vm = vm_path.read_text()
+
+method_anchor = "  /// Tap secundario / confirmar (doble tap o enter)."
 method = r'''  /// Deletes the nearest vertex from one selected LWPOLYLINE.
   /// Adjacent arc segments are protected until exact arc-merge support exists.
   void deleteVertexAt(double wx, double wy) {
