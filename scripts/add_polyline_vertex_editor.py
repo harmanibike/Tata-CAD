@@ -41,7 +41,7 @@ patch(
     "insert vertex canvas tap dispatch",
 )
 
-method_anchor = "  /// Tap secundario / confirmar (doble tap o enter)."
+vm = vm_path.read_text()\n\nmethod_anchor = "  /// Tap secundario / confirmar (doble tap o enter)."
 method = r'''  /// Inserts a vertex at the nearest point on the selected LWPOLYLINE.
   /// Existing bulge geometry is split into two arcs, not flattened.
   void insertVertexAt(double wx, double wy) {
