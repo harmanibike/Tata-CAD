@@ -47,7 +47,7 @@ The user approved the supplied white-background CAD mobile screenshot as the pri
 - Preserve existing CAD command behavior and undo/redo; UI reorganization must not silently change geometry operations.
 - Keep the UI lightweight: avoid heavy blur, large permanent panels, and unnecessary animation.
 
-This is an accepted design target. Do not mark the new six-category navigation as implemented until the Flutter viewer code and CI build are updated and verified.
+This is an accepted design target. Implementation is now injected by scripts/modernize_mobile_ui.py during the Flutter Android workflow. Treat it as pending verification until Flutter analysis, tests, and APK packaging succeed; the source submodule itself remains pinned and unmodified.
 
 ## Functional direction
 
