@@ -427,13 +427,13 @@ if "Widget _styleEditors(" not in props:
         ),
         field(
           'Color',
-          entity.color == null ? 'bylayer' : 'aci:\${entity.color}',
+          entity.color == null ? 'bylayer' : 'aci:${entity.color}',
           [
             const DropdownMenuItem(value: 'bylayer', child: Text('ByLayer')),
             for (var aci = 1; aci <= 9; aci++)
               DropdownMenuItem(value: 'aci:$aci', child: Text('ACI $aci')),
             if (entity.color != null && (entity.color! < 1 || entity.color! > 9))
-              DropdownMenuItem(value: 'aci:\${entity.color}', child: Text('ACI \${entity.color}')),
+              DropdownMenuItem(value: 'aci:${entity.color}', child: Text('ACI ${entity.color}')),
           ],
           (value) {
             if (value == null) return;
@@ -468,7 +468,7 @@ if "Widget _styleEditors(" not in props:
                 !weights.contains(entity.lineWeight!.toStringAsFixed(2)))
               DropdownMenuItem(
                 value: entity.lineWeight!.toStringAsFixed(2),
-                child: Text('\${entity.lineWeight!.toStringAsFixed(2)} mm'),
+                child: Text('${entity.lineWeight!.toStringAsFixed(2)} mm'),
               ),
           ],
           (value) {
