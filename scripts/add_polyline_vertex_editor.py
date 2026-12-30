@@ -70,7 +70,7 @@ method = r'''  /// Inserts a vertex at the nearest point on the selected LWPOLYL
         if (lengthSq < epsilon) continue;
         parameter = (((wx - start.x) * dx + (wy - start.y) * dy) /
                 lengthSq)
-            .clamp(0.0, 1.0);
+            .clamp(0.0, 1.0).toDouble();
       } else {
         // Sample the arc first, then refine around the best sample.
         const samples = 64;
@@ -89,8 +89,8 @@ method = r'''  /// Inserts a vertex at the nearest point on the selected LWPOLYL
             sampleIndex = j;
           }
         }
-        var low = math.max(0.0, (sampleIndex - 1) / samples);
-        var high = math.min(1.0, (sampleIndex + 1) / samples);
+        var low = math.max(0.0, (sampleIndex - 1) / samples).toDouble();
+        var high = math.min(1.0, (sampleIndex + 1) / samples).toDouble();
         for (var j = 0; j < 28; j++) {
           final t1 = low + (high - low) / 3;
           final t2 = high - (high - low) / 3;
