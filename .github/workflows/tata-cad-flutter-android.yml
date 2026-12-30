@@ -615,6 +615,10 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/add_polyline_vertex_editor.py
 
+      - name: Integrate safe polyline vertex deletion
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/add_polyline_vertex_delete.py
+
       - name: Add Trim editing tool
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/add_trim_tool.py
