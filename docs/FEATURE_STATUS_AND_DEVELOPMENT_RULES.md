@@ -151,6 +151,18 @@ For each file, check: open, visual geometry, selection, edit, undo, redo, save, 
 7. Run DWG/DXF compatibility and performance regression tests.
 8. Complete device validation, accessibility/usability checks, and license review before release.
 
+## 6A. Next recommended feature batch (2026-12-30)
+
+The following work is recommended after the current toolbar/native-DWG build is green. Preserve the existing offline-first and no-AI/no-ads product rules.
+
+1. **Entity properties panel (highest next UI priority):** inspect and edit selected entity layer, color (ByLayer/explicit), linetype, and lineweight; respect locked layers and preserve properties through save/reopen. Keep it contextual and collapsible so the canvas remains dominant.
+2. **Polyline editing and Offset hardening:** expand supported geometry incrementally, starting with tested straight-segment LWPOLYLINE cases; add regression tests for closed shapes, bulges, self-intersections, and undo/redo before enabling wider scope.
+3. **Dimension and annotation reliability:** validate aligned dimensions, text placement, arrows, units/precision, and DXF round-trip; add text height/style controls.
+4. **Vector PDF and print setup:** replace raster-only output with vector PDF where supported; add paper size A4–A1, orientation, plot scale, margins, and preview.
+5. **DWG fidelity / performance suite:** test representative real drawings including blocks, hatches, splines, dimensions, layers, large coordinates, and unsupported entities; warn on lossy conversion rather than silently dropping data.
+
+Do not start a broad geometry feature (such as Fillet/Chamfer) ahead of correctness work and regression tests. Each batch must follow the Definition of Done below.
+
 ## 7. Definition of done
 
 A feature may be labelled **complete** only when:
