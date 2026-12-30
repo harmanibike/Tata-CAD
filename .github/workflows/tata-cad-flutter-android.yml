@@ -631,6 +631,10 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/add_extend_tool.py
 
+      - name: Improve CAD hatch rendering and DXF round-trip settings
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/improve_hatch_rendering.py
+
       - name: Install dependencies
         working-directory: third_party/cad_viewer_flt
         run: flutter pub get
