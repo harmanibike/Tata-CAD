@@ -102,8 +102,8 @@ if "(ToolMode.hatch," not in toolbar_source:
     pos = toolbar_source.find(marker)
     if pos < 0:
         raise SystemExit("Could not locate polyline toolbar entry")
-    line_end = toolbar_source.find("\\n", pos)
+    line_end = toolbar_source.find("\n", pos)
     if line_end < 0:
         raise SystemExit("Could not locate end of polyline toolbar entry")
-    toolbar_source = toolbar_source[:line_end + 1] + "      (ToolMode.hatch, Icons.texture, 'Hatch'),\\n" + toolbar_source[line_end + 1:]
+    toolbar_source = toolbar_source[:line_end + 1] + "      (ToolMode.hatch, Icons.texture, 'Hatch'),\n" + toolbar_source[line_end + 1:]
     toolbar_path.write_text(toolbar_source)
