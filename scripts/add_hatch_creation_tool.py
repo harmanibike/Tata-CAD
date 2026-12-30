@@ -95,9 +95,15 @@ replace_once(vm,
   void _draftCircle(CadPoint3 p) {""", "hatch creation method")
 
 toolbar = "lib/widgets/toolbar_edit.dart"
-replace_once(toolbar,
-"""      (ToolMode.polyline, Icons.polyline_outlined, 'Polilínea'),
-      (ToolMode.text,""",
-"""      (ToolMode.polyline, Icons.polyline_outlined, 'Polyline'),
-      (ToolMode.hatch, Icons.texture, 'Hatch'),
-      (ToolMode.text,""", "hatch toolbar button")
+toolbar_path = Path(toolbar)
+toolbar_source = toolbar_path.read_text()
+if "(ToolMode.hatch," not in toolbar_source:
+    marker = "(ToolMode.polyline,"
+    pos = toolbar_source.find(marker)
+    if pos < 0:
+        raise SystemExit("Could not locate polyline toolbar entry")
+    line_end = toolbar_source.find("\\n", pos)
+    if line_end < 0:
+        raise SystemExit("Could not locate end of polyline toolbar entry")
+    toolbar_source = toolbar_source[:line_end + 1] + "      (ToolMode.hatch, Icons.texture, 'Hatch'),\\n" + toolbar_source[line_end + 1:]
+    toolbar_path.write_text(toolbar_source)
