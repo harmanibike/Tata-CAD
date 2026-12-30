@@ -71,8 +71,8 @@ Status vocabulary:
 | PDF export | Implemented | Current approach captures the canvas into an A4 landscape PDF; it is rasterized, not vector PDF. |
 | DXF export | Existing editor foundation | Test versions, layers, units, text, dimensions, and reopening. |
 | DWG open/save bridge | Integrated in source and CI workflow | DWG is converted to intermediate DXF for editing; Save as DWG converts back. This is not direct DWG editing. |
-| Vector PDF export | Pending | Desired improvement over current rasterized PDF. |
-| Print scale / paper setup | Pending | Add scale, paper size, orientation, and print preview. |
+| Vector PDF export | Deferred | Intentionally postponed; resume after entity properties, polyline/Offset, dimensions/annotation, and DWG/DXF regression work. |
+| Print scale / paper setup | Deferred | Keep current raster PDF available; revisit print setup together with vector PDF later. |
 
 ### DWG compatibility and release validation
 
@@ -147,9 +147,9 @@ For each file, check: open, visual geometry, selection, edit, undo, redo, save, 
 3. Improve polyline editing and Offset support for line-segment polylines, only after robust geometry tests.
 4. Add Fillet and Chamfer.
 5. Improve dimensions, text, snapping, and entity properties.
-6. Improve PDF export to vector output and add print setup.
-7. Run DWG/DXF compatibility and performance regression tests.
-8. Complete device validation, accessibility/usability checks, and license review before release.
+6. Run DWG/DXF compatibility and performance regression tests.
+7. Complete device validation, accessibility/usability checks, and license review before release.
+8. Resume vector PDF export and print setup only after the higher-priority editing, annotation, and DWG compatibility work is stable.
 
 ## 6A. Next recommended feature batch (2026-12-30)
 
@@ -158,8 +158,8 @@ The following work is recommended after the current toolbar/native-DWG build is 
 1. **Entity properties panel (highest next UI priority):** inspect and edit selected entity layer, color (ByLayer/explicit), linetype, and lineweight; respect locked layers and preserve properties through save/reopen. Keep it contextual and collapsible so the canvas remains dominant.
 2. **Polyline editing and Offset hardening:** expand supported geometry incrementally, starting with tested straight-segment LWPOLYLINE cases; add regression tests for closed shapes, bulges, self-intersections, and undo/redo before enabling wider scope.
 3. **Dimension and annotation reliability:** validate aligned dimensions, text placement, arrows, units/precision, and DXF round-trip; add text height/style controls.
-4. **Vector PDF and print setup:** replace raster-only output with vector PDF where supported; add paper size A4–A1, orientation, plot scale, margins, and preview.
-5. **DWG fidelity / performance suite:** test representative real drawings including blocks, hatches, splines, dimensions, layers, large coordinates, and unsupported entities; warn on lossy conversion rather than silently dropping data.
+4. **DWG fidelity / performance suite:** test representative real drawings including blocks, hatches, splines, dimensions, layers, large coordinates, and unsupported entities; warn on lossy conversion rather than silently dropping data.
+5. **Vector PDF and print setup — DEFERRED:** do not spend development time on vector PDF or expanded print setup until priorities 1–4 are implemented and regression-tested. Keep the existing raster PDF workflow working; do not remove or destabilize it.
 
 Do not start a broad geometry feature (such as Fillet/Chamfer) ahead of correctness work and regression tests. Each batch must follow the Definition of Done below.
 
@@ -174,3 +174,8 @@ A feature may be labelled **complete** only when:
 - relevant file round-trip tests pass;
 - physical-device testing is completed where the feature affects runtime/touch/file I/O;
 - existing tools and sample drawings show no regression.
+
+
+## 6B. User priority update (2026-12-30)
+
+The user explicitly requested that vector PDF be postponed while the other recommended features are developed first. This is a scheduling decision, not a cancellation. Continue with entity properties, polyline editing/Offset hardening, dimension and annotation reliability, and DWG/DXF fidelity/performance regression work. Keep the current raster PDF export intact and stable. Revisit vector PDF and print setup only after those higher-priority areas are completed and tested.
