@@ -15,7 +15,7 @@ Pro CAD is an Android-first, offline 2D CAD application built from an open-sourc
 
 Some features are still undergoing real-device verification. CI success confirms static analysis, automated tests and APK packaging; it does not replace testing on an Android phone.
 
-## File format support
+## Polyline editing\n\nInsert Vertex and safe Delete Vertex workflows are documented in [Polyline Vertex Editing](docs/POLYLINE_VERTEX_EDITING.md). These tools currently target one selected LWPOLYLINE; see the document for arc-handling safeguards and limitations.\n\n## File format support
 
 - **DXF:** current drawing format supported by the Flutter CAD engine.
 - **DWG:** direct offline support is a development target, not yet available in the app. See [Native DWG Android Plan](docs/DWG_NATIVE_ANDROID.md).
