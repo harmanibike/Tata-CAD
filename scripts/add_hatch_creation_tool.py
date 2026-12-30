@@ -87,5 +87,5 @@ replace_once(toolbar,
 """      (ToolMode.polyline, Icons.polyline_outlined, 'Polilínea'),
       (ToolMode.text,""",
 """      (ToolMode.polyline, Icons.polyline_outlined, 'Polyline'),
-      (ToolMode.hatch, Icons.texture, 'Hatch / Arsir'),
+      (ToolMode.hatch, Icons.texture, 'Hatch'),
       (ToolMode.text,""", "hatch toolbar button")
