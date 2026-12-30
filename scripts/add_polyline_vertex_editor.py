@@ -134,8 +134,12 @@ method = r'''  /// Inserts a vertex at the nearest point on the selected LWPOLYL
       }
     }
 
-    if (bestIndex < 0 || bestT <= 1e-4 || bestT >= 1 - 1e-4) {
-      message = 'Tap near the middle of a polyline segment';
+    final hitTolerance = 24.0 / math.max(scale.abs(), 1e-9);
+    if (bestIndex < 0 ||
+        bestDistanceSq > hitTolerance * hitTolerance ||
+        bestT <= 1e-4 ||
+        bestT >= 1 - 1e-4) {
+      message = 'Tap within 24 screen pixels of a segment midpoint';
       setTool(ToolMode.select);
       return;
     }
