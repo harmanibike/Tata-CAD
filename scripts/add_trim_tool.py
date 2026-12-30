@@ -141,7 +141,7 @@ if "(ToolMode.trim," not in source:
         if "(ToolMode.offset," in line:
             lines.insert(
                 index + 1,
-                "      (ToolMode.trim, Icons.content_cut, 'Trim (Line)'),\\n",
+                "      (ToolMode.trim, Icons.content_cut, 'Trim (Line)'),\n",
             )
             break
     else:
