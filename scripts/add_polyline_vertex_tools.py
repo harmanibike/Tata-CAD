@@ -29,11 +29,13 @@ List<LwVertex>? splitLwPolylineSegment(
   final midpoint = pointOnBulge(
     start.x, start.y, end.x, end.y, start.bulge, t,
   );
-  final halfBulge = math.tan(math.atan(start.bulge) * 0.5);
-  if (!halfBulge.isFinite) return null;
+  final quarterSweep = math.atan(start.bulge);
+  final firstBulge = math.tan(quarterSweep * t);
+  final secondBulge = math.tan(quarterSweep * (1 - t));
+  if (!firstBulge.isFinite || !secondBulge.isFinite) return null;
   return [
-    start.copyWith(bulge: halfBulge),
-    LwVertex(midpoint.x, midpoint.y, bulge: halfBulge),
+    start.copyWith(bulge: firstBulge),
+    LwVertex(midpoint.x, midpoint.y, bulge: secondBulge),
   ];
 }
 
@@ -70,6 +72,29 @@ new_tests = r"""  group('splitLwPolylineSegment', () {
       final midpoint = pointOnBulge(1, 0, -1, 0, bulge, 0.5);
       expect(result[1].x, closeTo(midpoint.x, 1e-9));
       expect(result[1].y, closeTo(midpoint.y, 1e-9));
+    });
+
+    test('splits a curved segment at a non-midpoint parameter', () {
+      const bulge = 0.41421356237309503;
+      const t = 0.25;
+      final result = splitLwPolylineSegment(
+        const LwVertex(1, 0, bulge: bulge), const LwVertex(-1, 0), t,
+      );
+      expect(result, isNotNull);
+      final angle = math.atan(bulge);
+      expect(result![0].bulge, closeTo(math.tan(angle * t), 1e-9));
+      expect(result[1].bulge, closeTo(math.tan(angle * (1 - t)), 1e-9));
+      expect(result[0].bulge, isNot(closeTo(result[1].bulge, 1e-9)));
+    });
+
+    test('preserves the sign of a clockwise bulge', () {
+      const bulge = -0.41421356237309503;
+      final result = splitLwPolylineSegment(
+        const LwVertex(1, 0, bulge: bulge), const LwVertex(-1, 0), 0.25,
+      );
+      expect(result, isNotNull);
+      expect(result![0].bulge, lessThan(0));
+      expect(result[1].bulge, lessThan(0));
     });
 
     test('rejects invalid split parameters', () {
