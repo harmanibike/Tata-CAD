@@ -22,7 +22,7 @@ List<LwVertex>? splitLwPolylineSegment(
   if (start.bulge.abs() < epsilon) {
     final x = start.x + (end.x - start.x) * t;
     final y = start.y + (end.y - start.y) * t;
-    return [start.copyWith(bulge: 0), LwVertex(x, y)];
+    return [start.copyWith(bulge: 0.0), LwVertex(x, y)];
   }
   final center = bulgeCenter(start.x, start.y, end.x, end.y, start.bulge);
   if (center == null) return null;
