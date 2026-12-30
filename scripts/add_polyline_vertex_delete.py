@@ -82,8 +82,10 @@ method = r'''  /// Deletes the nearest vertex from one selected LWPOLYLINE.
         nearestIndex = i;
       }
     }
-    if (nearestIndex < 0) {
-      message = 'No polyline vertex found';
+    final hitTolerance = 24.0 / math.max(scale.abs(), 1e-9);
+    if (nearestIndex < 0 ||
+        nearestDistanceSq > hitTolerance * hitTolerance) {
+      message = 'Tap within 24 screen pixels of a polyline vertex';
       setTool(ToolMode.select);
       return;
     }
