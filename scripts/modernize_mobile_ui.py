@@ -241,7 +241,7 @@ class _MobileCadToolbarState extends State<MobileCadToolbar> {
           _action('Grid', Icons.grid_4x4,
               () => vm.setGridType(vm.gridType == GridType.none
                   ? GridType.lines : GridType.none)),
-          _action('Axes', Icons.axis_aligned,
+          _action('Axes', Icons.grid_on,
               () => vm.setShowAxes(!vm.showAxes)),
         ];
     }
