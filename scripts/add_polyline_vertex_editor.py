@@ -141,7 +141,7 @@ method = r'''  /// Inserts a vertex at the nearest point on the selected LWPOLYL
         bestDistanceSq > hitTolerance * hitTolerance ||
         bestT <= 1e-4 ||
         bestT >= 1 - 1e-4) {
-      message = 'Tap within 24 screen pixels of a segment midpoint';
+      message = 'Tap within 24 screen pixels of a segment';
       setTool(ToolMode.select);
       return;
     }
