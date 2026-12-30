@@ -651,7 +651,13 @@ jobs:
           path = Path('test/widget_test.dart')
           if path.exists():
               source = path.read_text()
-              path.write_text(source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD'))
+              source = source.replace('Abrir archivo', 'Open file').replace('CAD Viewer & Editor', 'Pro CAD')
+              # The app now opens directly into a blank Model Space, not Home.
+              source = source.replace(
+                  "expect(find.text('Open file'), findsOneWidget);",
+                  "expect(find.text('Drawing1.dxf'), findsOneWidget);\n    expect(find.byTooltip('Drawing'), findsOneWidget);"
+              )
+              path.write_text(source)
           PY
 
       - name: Run tests
