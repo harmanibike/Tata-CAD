@@ -22,6 +22,14 @@ patch(
 
 patch(
     "lib/controllers/cad_view_model.dart",
+    """      toolMode == ToolMode.point;""",
+    """      toolMode == ToolMode.point ||
+      toolMode == ToolMode.insertVertex;""",
+    "insert vertex pointer gesture routing",
+)
+
+patch(
+    "lib/controllers/cad_view_model.dart",
     """  void canvasTap(double wx, double wy, {bool shift = false}) {
     if (toolMode == ToolMode.select) {""",
     """  void canvasTap(double wx, double wy, {bool shift = false}) {
