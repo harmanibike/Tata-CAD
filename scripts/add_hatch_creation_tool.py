@@ -46,10 +46,10 @@ replace_once(vm,
       return;
     }
     final a = draftPoints.first;
-    final minX = math.min(a.x, p.x);
-    final maxX = math.max(a.x, p.x);
-    final minY = math.min(a.y, p.y);
-    final maxY = math.max(a.y, p.y);
+    final minX = a.x < p.x ? a.x : p.x;
+    final maxX = a.x > p.x ? a.x : p.x;
+    final minY = a.y < p.y ? a.y : p.y;
+    final maxY = a.y > p.y ? a.y : p.y;
     if ((maxX - minX).abs() < 1e-9 || (maxY - minY).abs() < 1e-9) {
       message = 'Hatch boundary must have non-zero width and height';
       notifyListeners();
