@@ -33,6 +33,22 @@ The product should feel approachable on a phone while retaining practical CAD dr
 - Prefer lightweight surfaces and avoid expensive visual effects when they do not materially improve usability.
 - Provide clear save state, file information, warnings, and non-intrusive feedback.
 
+## Accepted Android toolbar reference (2026-12-30)
+
+The user approved the supplied white-background CAD mobile screenshot as the primary interaction reference. Apply this direction to the Pro CAD viewer:
+
+- Header: back navigation, drawing filename, model/units/entity-count summary, and a compact overflow menu.
+- Compact status/control row: active layer selector plus Snap, Ortho, and Grid toggles.
+- Bottom navigation: six labelled categories — **Draw**, **Edit**, **Measure**, **Markup**, **Layer**, and **View**.
+- Each category opens a compact contextual tool panel; do not permanently show every CAD command.
+- Keep the drawing canvas dominant, with floating zoom/fit controls that do not overlap the bottom navigation.
+- Default to a clean light drawing workspace; retain the existing dark/blueprint themes as optional themes.
+- Use simple consistent icons, readable labels, touch-friendly targets, and responsive layout for portrait and landscape.
+- Preserve existing CAD command behavior and undo/redo; UI reorganization must not silently change geometry operations.
+- Keep the UI lightweight: avoid heavy blur, large permanent panels, and unnecessary animation.
+
+This is an accepted design target. Do not mark the new six-category navigation as implemented until the Flutter viewer code and CI build are updated and verified.
+
 ## Functional direction
 
 Develop toward a practical 2D CAD editor with:
