@@ -136,15 +136,17 @@ patch(
 toolbar = Path("lib/widgets/toolbar_edit.dart")
 source = toolbar.read_text()
 if "(ToolMode.trim," not in source:
-    anchor = "      (ToolMode.offset, Icons.double_arrow, 'Offset (Line/Circle)'),"
-    if anchor not in source:
+    lines = source.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if "(ToolMode.offset," in line:
+            lines.insert(
+                index + 1,
+                "      (ToolMode.trim, Icons.content_cut, 'Trim (Line)'),\\n",
+            )
+            break
+    else:
         raise SystemExit("Could not safely locate Offset toolbar action")
-    source = source.replace(
-        anchor,
-        anchor + "\n      (ToolMode.trim, Icons.content_cut, 'Trim (Line)'),",
-        1,
-    )
-    toolbar.write_text(source)
+    toolbar.write_text("".join(lines))
 
 patch(
     "lib/screens/viewer_screen.dart",
