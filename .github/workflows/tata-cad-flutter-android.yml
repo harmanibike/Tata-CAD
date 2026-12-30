@@ -89,6 +89,10 @@ jobs:
         working-directory: third_party/cad_viewer_flt
         run: python3 ../../scripts/modernize_mobile_ui.py
 
+      - name: Start Pro CAD in a blank Model Space
+        working-directory: third_party/cad_viewer_flt
+        run: python3 ../../scripts/enable_blank_workspace.py
+
       - name: Fix narrow-screen CAD viewer toolbar overflow
         working-directory: third_party/cad_viewer_flt
         run: |
